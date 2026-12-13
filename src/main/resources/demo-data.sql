@@ -14,3 +14,10 @@ ON CONFLICT (account_number) DO NOTHING;
 INSERT INTO account (account_number, balance, user_id, currency)
 SELECT 'DEMO-USD', 0.00, id, 'USD' FROM users WHERE email = 'recipient@fintrack.test'
 ON CONFLICT (account_number) DO NOTHING;
+
+INSERT INTO account (account_number, balance, user_id, currency)
+SELECT 'DEMO-GBP', 0.00, id, 'GBP' FROM users WHERE email = 'recipient@fintrack.test'
+ON CONFLICT (account_number) DO NOTHING;
+INSERT INTO account (account_number, balance, user_id, currency)
+SELECT 'DEMO-CHF', 0.00, id, 'CHF' FROM users WHERE email = 'recipient@fintrack.test'
+ON CONFLICT (account_number) DO NOTHING;

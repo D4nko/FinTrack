@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { api, errorMessage } from './api.js'
 import Brand from './Brand.jsx'
 
-export default function AuthScreen({ onLogin, message }) {
+export default function AuthScreen({ onLogin, message, theme }) {
   const [register, setRegister] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -42,7 +42,7 @@ export default function AuthScreen({ onLogin, message }) {
 
   return <main className="auth-page">
     <section className="intro" aria-labelledby="intro-title">
-      <Brand />
+      <div className="intro-header"><Brand />{theme}</div>
       <div>
         <p className="eyebrow">Symulator bankowy</p>
         <h1 id="intro-title">Przelewy między kontami</h1>

@@ -31,6 +31,6 @@ class TransferPricingTest {
 
     private NbpRateTable table(String eur, String usd) {
         return new NbpRateTable("001/A/NBP/2024", LocalDate.of(2024, 1, 2),
-                new BigDecimal(eur), new BigDecimal(usd));
+                new BigDecimal(eur), new BigDecimal(usd), null, null);
     }
 }

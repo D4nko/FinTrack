@@ -5,7 +5,7 @@ import Brand from './Brand.jsx'
 const date = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'short', timeStyle: 'short' })
 const time = value => date.format(new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : value + 'Z'))
 
-export default function Dashboard({ session, onLogout }) {
+export default function Dashboard({ session, onLogout, theme }) {
   const { token, email, expiresAt } = session
   const [accounts, setAccounts] = useState([])
   const [newCurrency, setNewCurrency] = useState('PLN')
@@ -121,7 +121,7 @@ export default function Dashboard({ session, onLogout }) {
   return <>
     <header className="app-header">
       <Brand />
-      <div className="session"><span>{email}</span><button className="secondary" onClick={() => onLogout()}>Wyloguj</button></div>
+      <div className="session"><span className="session-email">{email}</span>{theme}<button className="secondary" onClick={() => onLogout()}>Wyloguj</button></div>
     </header>
     <main className="shell">
       <section className="welcome">
@@ -135,7 +135,7 @@ export default function Dashboard({ session, onLogout }) {
           <div className="account-actions">
             <label>Waluta nowego konta<select value={newCurrency} disabled={creating}
                 onChange={event => setNewCurrency(event.target.value)}>
-              {['PLN', 'EUR', 'USD'].map(code => <option key={code}>{code}</option>)}
+              {['PLN', 'EUR', 'USD', 'GBP', 'CHF'].map(code => <option key={code}>{code}</option>)}
             </select></label>
             <button type="button" className="secondary" onClick={createAccount} disabled={creating || sending}>Utwórz konto</button>
           </div>

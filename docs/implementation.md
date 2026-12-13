@@ -2,7 +2,7 @@
 
 ## Cel i zakres
 
-FinTrack symuluje przelewy wewnętrzne między kontami w walutach PLN, EUR i USD. Backend udostępnia rejestrację, logowanie, tworzenie i odczyt własnych kont, przelewy, historię oraz dziennik obciążeń i uznań. Nie łączy się z bankiem. Środki demonstracyjne pochodzą z danych startowych profilu demo; konta otwarte przez użytkownika startują od zera.
+FinTrack symuluje przelewy wewnętrzne między kontami w walutach PLN, EUR, USD, GBP i CHF. Backend udostępnia rejestrację, logowanie, tworzenie i odczyt własnych kont, przelewy, historię oraz dziennik obciążeń i uznań. Nie łączy się z bankiem. Środki demonstracyjne pochodzą z danych startowych profilu demo; konta otwarte przez użytkownika startują od zera.
 
 ## Architektura
 
@@ -47,7 +47,7 @@ Profil pozostaje lokalnym demo; nie jest to konfiguracja produkcyjna.
 
 ## Kursy i księgowanie wielowalutowe
 
-Tabela A NBP dostarcza kurs PLN za jednostkę EUR i USD. PLN ma kurs bazowy 1.
+Tabela A NBP dostarcza kurs PLN za jednostkę EUR, USD, GBP i CHF. PLN ma kurs bazowy 1.
 Kwotę uznania liczymy jako `kwota nadawcy × kurs waluty źródłowej ÷ kurs waluty docelowej`.
 Przelew EUR → USD nie tworzy pośredniego zapisu w PLN. Zapis przelewu zawiera
 obie kwoty i waluty, oba dokładne kursy bazowe, identyfikator tabeli i datę.
@@ -60,8 +60,12 @@ więc aktualizacja kursu nie zmienia wcześniejszego wyniku.
 
 ## Profile i ograniczenia
 
-- `demo`: oddzielna baza PostgreSQL z dwoma kontami PLN o początkowych saldach 1000 i 200 oraz dwoma pustymi kontami odbiorcy w EUR i USD.
+- `demo`: oddzielna baza PostgreSQL z dwoma kontami PLN o początkowych saldach 1000 i 200 oraz czterema pustymi kontami odbiorcy w EUR, USD, GBP i CHF.
 - `postgres`: trwała baza PostgreSQL bez danych demo. Skrypt inicjalizacyjny nie kasuje danych. Kolejna wersja schematu powinna dostać osobną migrację.
 - Testy integracyjne uruchamiają izolowane bazy na natywnym PostgreSQL, bez Dockera.
 - Nie wykonano integracji z bankiem, doładowań ani anulowania. Dane startowe nie są wpisami DEBIT/CREDIT.
 - Nie jest to system produkcyjny. Dostęp jest lokalny; wdrożenie sieciowe wymaga m.in. TLS, zarządzania sekretami i osobnych testów na docelowej bazie.
+
+### Rozszerzenie starszej bazy o GBP i CHF
+
+Skrypt `postgres-fx-more-currencies.sql` dopuszcza nowe kody w kontach, przelewach i dzienniku. Nie przelicza istniejących sald ani przelewów. Do czasu pobrania kompletnej tabeli nowe pary mogą zwracać HTTP 503; istniejące pary nadal mogą korzystać ze świeżych danych. Import uzupełnia brakujące kursy GBP i CHF w zapisanej tabeli tylko wtedy, gdy zgadzają się numer, data oraz dotychczasowe kursy EUR i USD. Zapisane wartości nie są nadpisywane.

@@ -32,7 +32,8 @@ public class NbpRateClient {
                 || table.rates() == null) {
             throw new IllegalStateException("Invalid NBP table metadata");
         }
-        return new NbpRateTable(table.no(), table.effectiveDate(), rate(table.rates(), "EUR"), rate(table.rates(), "USD"));
+        return new NbpRateTable(table.no(), table.effectiveDate(), rate(table.rates(), "EUR"),
+                rate(table.rates(), "USD"), rate(table.rates(), "GBP"), rate(table.rates(), "CHF"));
     }
 
     private static BigDecimal rate(List<RatePayload> rates, String code) {

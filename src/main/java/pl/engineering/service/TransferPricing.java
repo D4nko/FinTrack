@@ -34,6 +34,9 @@ public class TransferPricing {
         }
         BigDecimal sourceRate = table.plnPerUnit(source);
         BigDecimal targetRate = table.plnPerUnit(target);
+        if (sourceRate == null || targetRate == null) {
+            throw new ExchangeRateUnavailableException();
+        }
         BigDecimal credit = amount.multiply(sourceRate).divide(targetRate, 2, RoundingMode.HALF_EVEN);
         if (credit.signum() <= 0 || credit.compareTo(MoneyAmount.MAX) > 0) {
             throw new IllegalArgumentException("Converted amount is outside the allowed range");

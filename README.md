@@ -56,7 +56,7 @@ Rejestracja i logowanie to jedyne publiczne endpointy API.
 Nowego użytkownika zarejestrujesz przez `POST /api/v1/auth/register` z polami
 `name`, `surname`, `email` i `password` (minimum 12 znaków). Następnie możesz
 utworzyć jego konto z saldem 0 przez `POST /api/v1/accounts` (np. JSON: `{"currency":"USD"}`).
-Dostępne waluty to PLN, EUR i USD. Bez pola `currency` nowe konto ma walutę PLN.
+Dostępne waluty to PLN, EUR, USD, GBP i CHF. Bez pola `currency` nowe konto ma walutę PLN.
 
 Przykładowy JSON do przelewu jako `sender@fintrack.test` (`Content-Type: application/json`):
 
@@ -72,10 +72,12 @@ Po przelewie 250 początkowe salda 1000 i 200 zmienią się na 750 i 450.
 Dziennik pokaże zapis `DEBIT` u nadawcy i `CREDIT` u odbiorcy, oba po 250 i z tym samym ID przelewu.
 Nieprawidłowa kwota lub to samo konto: 400. Brak konta: 404. Brak środków: 409.
 
+Na ekranie logowania i w panelu jest ustawienie **Motyw**: systemowy, jasny albo ciemny. Wybór jest zapisywany w danej przeglądarce.
+
 ## Przewalutowanie i kursy NBP
 
 W profilu demo `DEMO-001` to konto nadawcy w PLN; odbiorca ma m.in.
-`DEMO-EUR` w EUR i `DEMO-USD` w USD. W React wybierz **Podgląd przelewu**,
+`DEMO-EUR`, `DEMO-USD`, `DEMO-GBP` i `DEMO-CHF`. W React wybierz **Podgląd przelewu**,
 aby zobaczyć kwotę uznania, numer tabeli i datę kursu. Następnie zatwierdź.
 Między kontami w tej samej walucie kurs nie jest potrzebny.
 
@@ -85,10 +87,10 @@ w `POST /api/v1/transactions`. Jeżeli od podglądu zapisano nowszy kurs, API
 zwróci 409 i poprosi o nowy podgląd. Ponowienie już wykonanego żądania
 z tym samym kluczem zwraca oryginalny przelew i kurs.
 
-Backend pobiera obie waluty z jednej [tabeli A NBP](https://api.nbp.pl/),
+Backend pobiera kursy EUR, USD, GBP i CHF z jednej [tabeli A NBP](https://api.nbp.pl/),
 zapisuje tabelę w PostgreSQL i odświeża ją co godzinę. Nie odpytuje NBP
 w trakcie księgowania. W razie problemu może użyć ostatniej tabeli nie starszej
-niż 7 dni; bez niej podgląd walutowy zwraca 503. Kurs jest średnim kursem
+niż 7 dni; bez niej lub gdy brakuje kursu jednej z walut, podgląd zwraca 503. Kurs jest średnim kursem
 referencyjnym, nie ofertą banku. Symulator nie nalicza prowizji.
 
 ## Ponawianie żądania przelewu

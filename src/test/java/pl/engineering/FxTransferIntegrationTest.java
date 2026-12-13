@@ -50,8 +50,8 @@ class FxTransferIntegrationTest {
         jdbc.update("delete from transfers");
         jdbc.update("delete from nbp_rate_table");
         jdbc.update("update account set balance = 1000 where account_number = 'DEMO-001'");
-        jdbc.update("update account set balance = 0 where account_number in ('DEMO-EUR','DEMO-USD')");
-        rates.insert(new NbpRateTable(ORIGINAL, today().minusDays(1), new BigDecimal("4.30"), new BigDecimal("4.00")));
+        jdbc.update("update account set balance = 0 where account_number in ('DEMO-EUR','DEMO-USD','DEMO-GBP','DEMO-CHF')");
+        rates.insert(new NbpRateTable(ORIGINAL, today().minusDays(1), new BigDecimal("4.30"), new BigDecimal("4.00"), null, null));
     }
 
     @Test
@@ -74,7 +74,7 @@ class FxTransferIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].currency").value("PLN"))
                 .andExpect(jsonPath("$.content[0].amount").value(430));
 
-        rates.insert(new NbpRateTable(NEWER, today(), new BigDecimal("5.00"), new BigDecimal("4.00")));
+        rates.insert(new NbpRateTable(NEWER, today(), new BigDecimal("5.00"), new BigDecimal("4.00"), null, null));
         mvc.perform(request).andExpect(status().isOk())
                 .andExpect(jsonPath("$.targetAmount").value(100)).andExpect(jsonPath("$.rateTableNumber").value(ORIGINAL));
         mvc.perform(post(TRANSFER).header("Authorization", auth(SENDER)).header("Idempotency-Key", "fx-2")
@@ -91,7 +91,7 @@ class FxTransferIntegrationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.currency").value("USD"))
                 .andExpect(jsonPath("$.balance").value(0));
         mvc.perform(post("/api/v1/accounts").header("Authorization", auth(SENDER))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"currency\":\"GBP\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"currency\":\"JPY\"}"))
                 .andExpect(status().isBadRequest());
         jdbc.update("update account set balance = 50 where account_number = 'DEMO-EUR'");
         mvc.perform(post(TRANSFER).header("Authorization", auth(RECIPIENT)).contentType(MediaType.APPLICATION_JSON)
@@ -105,7 +105,7 @@ class FxTransferIntegrationTest {
     @Test
     void unavailableNbpRatesBlockFxButNotSameCurrencyTransfers() throws Exception {
         jdbc.update("delete from nbp_rate_table");
-        rates.insert(new NbpRateTable(ORIGINAL, today().minusDays(8), new BigDecimal("4.30"), new BigDecimal("4.00")));
+        rates.insert(new NbpRateTable(ORIGINAL, today().minusDays(8), new BigDecimal("4.30"), new BigDecimal("4.00"), null, null));
         mvc.perform(post(QUOTE).header("Authorization", auth(SENDER)).contentType(MediaType.APPLICATION_JSON)
                         .content(body("DEMO-001", "DEMO-EUR", "10", null)))
                 .andExpect(status().isServiceUnavailable());
@@ -113,6 +113,35 @@ class FxTransferIntegrationTest {
         mvc.perform(post(TRANSFER).header("Authorization", auth(SENDER)).contentType(MediaType.APPLICATION_JSON)
                         .content(body("DEMO-001", "DEMO-002", "10", null)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.targetAmount").value(10));
+    }
+
+    @Test
+    void enrichesLegacyRatesAndSettlesGbpToChfWithoutOverwritingPublishedRates() throws Exception {
+        jdbc.update("update account set balance = 90 where account_number = 'DEMO-GBP'");
+        var quote = post(QUOTE).header("Authorization", auth(RECIPIENT)).contentType(MediaType.APPLICATION_JSON)
+                .content(body("DEMO-GBP", "DEMO-CHF", "90", null));
+        mvc.perform(quote).andExpect(status().isServiceUnavailable());
+        assertThat(balance("DEMO-GBP")).isEqualByComparingTo("90");
+
+        var date = today().minusDays(1);
+        rates.insert(new NbpRateTable(ORIGINAL, date, new BigDecimal("4.31"), new BigDecimal("4.00"),
+                new BigDecimal("5.20"), new BigDecimal("4.50")));
+        mvc.perform(quote).andExpect(status().isServiceUnavailable());
+        rates.insert(new NbpRateTable(ORIGINAL, date, new BigDecimal("4.30"), new BigDecimal("4.00"),
+                new BigDecimal("5.20"), new BigDecimal("4.50")));
+        rates.insert(new NbpRateTable(ORIGINAL, date, new BigDecimal("4.30"), new BigDecimal("4.00"),
+                new BigDecimal("6.00"), new BigDecimal("4.50")));
+        mvc.perform(quote).andExpect(status().isOk()).andExpect(jsonPath("$.targetAmount").value(104))
+                .andExpect(jsonPath("$.rateTableNumber").value(ORIGINAL));
+        mvc.perform(post(TRANSFER).header("Authorization", auth(RECIPIENT)).contentType(MediaType.APPLICATION_JSON)
+                        .content(body("DEMO-GBP", "DEMO-CHF", "90", ORIGINAL)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.sourceCurrency").value("GBP"))
+                .andExpect(jsonPath("$.targetCurrency").value("CHF")).andExpect(jsonPath("$.targetAmount").value(104));
+        assertThat(balance("DEMO-GBP")).isEqualByComparingTo("0");
+        assertThat(balance("DEMO-CHF")).isEqualByComparingTo("104");
+        mvc.perform(get("/api/v1/accounts/DEMO-CHF/ledger").header("Authorization", auth(RECIPIENT)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].currency").value("CHF"))
+                .andExpect(jsonPath("$.content[0].amount").value(104));
     }
 
     private String auth(String email) {
