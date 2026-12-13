@@ -35,5 +35,9 @@ final class PostgresIntegrationDatabase {
         }
     }
 
+    static void close() throws IOException {
+        POSTGRES.close();
+    }
+
     private PostgresIntegrationDatabase() {}
 }

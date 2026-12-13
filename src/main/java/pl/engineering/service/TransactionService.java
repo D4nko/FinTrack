@@ -18,7 +18,6 @@ import pl.engineering.repository.TransactionRepository;
 import pl.engineering.repository.filter.TransactionSpecification;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -29,7 +28,6 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 public class TransactionService {
-    private static final BigDecimal MAX_BALANCE = new BigDecimal("99999999999999999.99");
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9._:-]{1,100}");
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
@@ -41,14 +39,7 @@ public class TransactionService {
         if (senderNumber == null || senderNumber.isBlank() || recipientNumber == null || recipientNumber.isBlank()) {
             throw new IllegalArgumentException("Both account numbers are required");
         }
-        if (amount == null || amount.signum() <= 0 || amount.compareTo(MAX_BALANCE) > 0) {
-            throw new IllegalArgumentException("Amount must be positive and fit DECIMAL(19,2)");
-        }
-        try {
-            amount = amount.setScale(2, RoundingMode.UNNECESSARY);
-        } catch (ArithmeticException e) {
-            throw new IllegalArgumentException("Amount must be an exact number of cents");
-        }
+        amount = MoneyAmount.normalizeTransfer(amount);
 
         // Read only IDs before locking, so no stale balances enter the persistence context.
         int senderId = accountRepository.findOwnedAccountId(senderNumber.strip(), ownerEmail)
@@ -81,7 +72,7 @@ public class TransactionService {
             throw new InsufficientBalanceException("Insufficient balance");
         }
         BigDecimal newRecipientBalance = recipient.getBalance().add(amount);
-        if (newRecipientBalance.compareTo(MAX_BALANCE) > 0) {
+        if (newRecipientBalance.compareTo(MoneyAmount.MAX) > 0) {
             throw new IllegalArgumentException("Recipient balance would exceed the allowed limit");
         }
 

@@ -9,7 +9,7 @@ Uruchom profil `demo`, zaimportuj kolekcję z katalogu `postman/` i otwórz jej 
 | Zmień kwotę, ale zostaw klucz | HTTP 409, bez dodatkowego przelewu |
 | Sprawdź dziennik obu kont | DEBIT i CREDIT po 250 pod tym samym identyfikatorem |
 | Odczytaj cudze konto albo zleć przelew z niego | HTTP 404; konto nie jest ujawniane |
-| Wyślij żądanie bez poprawnego hasła | HTTP 401 |
+| Zaloguj się złym hasłem lub wyślij żądanie bez ważnego JWT | HTTP 401 |
 
 W terminalu uruchom `mvn test`. Na obronie pokaż szczególnie test równoległych przelewów: z salda 100 dwa żądania po 80 nie mogą zakończyć się sukcesem. Pokaż też test, w którym baza odrzuca zapis przelewu: nie powstaje wpis w historii ani dzienniku i oba salda pozostają bez zmian.
 

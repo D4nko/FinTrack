@@ -13,8 +13,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import pl.engineering.service.JwtTokenService;
 import pl.engineering.exeptions.InsufficientBalanceException;
 import pl.engineering.repository.TransactionRepository;
 import pl.engineering.repository.LedgerEntryRepository;
@@ -40,7 +39,7 @@ class TransactionIntegrationTest {
 
     private static final String SENDER = "sender@fintrack.test";
     private static final String RECIPIENT = "recipient@fintrack.test";
-    private static final String DEMO_PASSWORD = "FinTrackDemo123!";
+    @Autowired JwtTokenService tokens;
     @Autowired MockMvc mvc;
     @Autowired TransactionService service;
     @Autowired TransactionRepository transactions;
@@ -62,27 +61,27 @@ class TransactionIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.senderAccountNumber").value("DEMO-001"))
                 .andExpect(jsonPath("$.amount").value(30));
-        mvc.perform(get("/api/v1/accounts/DEMO-001").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
+        mvc.perform(get("/api/v1/accounts/DEMO-001").header("Authorization", auth(SENDER)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(70));
-        mvc.perform(get("/api/v1/accounts/DEMO-002").header("Authorization", auth(RECIPIENT, DEMO_PASSWORD)))
+        mvc.perform(get("/api/v1/accounts/DEMO-002").header("Authorization", auth(RECIPIENT)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(50));
-        mvc.perform(get("/api/v1/transactions/history").header("Authorization", auth(RECIPIENT, DEMO_PASSWORD))
+        mvc.perform(get("/api/v1/transactions/history").header("Authorization", auth(RECIPIENT))
                         .param("minAmount", "30"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
-        mvc.perform(get("/api/v1/transactions/history").header("Authorization", auth(SENDER, DEMO_PASSWORD)).param("minAmount", "31"))
+        mvc.perform(get("/api/v1/transactions/history").header("Authorization", auth(SENDER)).param("minAmount", "31"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
-        mvc.perform(get("/api/v1/accounts/DEMO-001/ledger").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
+        mvc.perform(get("/api/v1/accounts/DEMO-001/ledger").header("Authorization", auth(SENDER)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
                 .andExpect(jsonPath("$.content[0].amount").value(30));
-        mvc.perform(get("/api/v1/accounts/DEMO-002/ledger").header("Authorization", auth(RECIPIENT, DEMO_PASSWORD)))
+        mvc.perform(get("/api/v1/accounts/DEMO-002/ledger").header("Authorization", auth(RECIPIENT)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
                 .andExpect(jsonPath("$.content[0].amount").value(30));
-        mvc.perform(get("/api/v1/accounts/DEMO-002/ledger").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
+        mvc.perform(get("/api/v1/accounts/DEMO-002/ledger").header("Authorization", auth(SENDER)))
                 .andExpect(status().isNotFound());
         assertThat(ledger.count()).isEqualTo(2);
-        mvc.perform(get("/api/v1/users/transactions").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
+        mvc.perform(get("/api/v1/users/transactions").header("Authorization", auth(SENDER)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.transactionCount").value(1));
     }
 
@@ -216,13 +215,12 @@ class TransactionIntegrationTest {
         return jdbc.queryForObject("select balance from account where account_number = ?", BigDecimal.class, number);
     }
 
-    private static MockHttpServletRequestBuilder transferRequest() {
-        return post("/api/v1/transactions").header("Authorization", auth(SENDER, DEMO_PASSWORD));
+    private MockHttpServletRequestBuilder transferRequest() {
+        return post("/api/v1/transactions").header("Authorization", auth(SENDER));
     }
 
-    private static String auth(String email, String password) {
-        return "Basic " + Base64.getEncoder().encodeToString((email + ":" + password)
-                .getBytes(StandardCharsets.UTF_8));
+    private String auth(String email) {
+        return "Bearer " + tokens.issue(email).accessToken();
     }
 
     private String body(String recipient, String amount) {

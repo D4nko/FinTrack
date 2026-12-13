@@ -6,7 +6,7 @@ FinTrack symuluje przelewy wewnętrzne między kontami w jednej umownej walucie 
 
 ## Architektura
 
-Monolit Java 17 / Spring Boot z trzema warstwami: kontroler REST, serwis transakcyjny i repozytorium Spring Data JPA. Kontroler przyjmuje dane żądania i zwraca DTO. Serwis sprawdza reguły biznesowe i dostęp do kont, a repozytorium komunikuje się z bazą. Spring Security weryfikuje tożsamość w każdym żądaniu; hasła przechowujemy jako skróty BCrypt. Konta i historię filtruje serwer na podstawie uwierzytelnionego użytkownika.
+Monolit Java 17 / Spring Boot z trzema warstwami: kontroler REST, serwis transakcyjny i repozytorium Spring Data JPA. Kontroler przyjmuje dane żądania i zwraca DTO. Serwis sprawdza reguły biznesowe i dostęp do kont, a repozytorium komunikuje się z bazą. Spring Security weryfikuje podpis JWT (HS256), termin ważności, wystawcę i odbiorcę tokenu w każdym chronionym żądaniu. Hasła przechowujemy jako skróty BCrypt. Tokeny są ważne 15 minut, nie zawierają hasła i nie wymagają sesji serwera. Konta i historię filtruje serwer na podstawie uwierzytelnionego użytkownika.
 
 ```mermaid
 erDiagram

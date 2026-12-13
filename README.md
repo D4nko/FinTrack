@@ -11,6 +11,7 @@ Projekt pracy inżynierskiej: symulowane przelewy między kontami w Spring Boot.
 | Metoda | Ścieżka |
 | --- | --- |
 | POST | `/api/v1/auth/register` |
+| POST | `/api/v1/auth/login` |
 | POST | `/api/v1/accounts` |
 | GET | `/api/v1/accounts` |
 | GET | `/api/v1/accounts/DEMO-001` |
@@ -18,10 +19,14 @@ Projekt pracy inżynierskiej: symulowane przelewy między kontami w Spring Boot.
 | POST | `/api/v1/transactions` |
 | GET | `/api/v1/transactions/history` |
 
-Demo ma dwa fikcyjne loginy (Basic Auth w zakładce Authorization w Postmanie):
+Demo ma dwa fikcyjne loginy:
 `sender@fintrack.test` i `recipient@fintrack.test`. Hasło obu to `FinTrackDemo123!`.
 Każdy widzi tylko swoje konta i przelewy, w których uczestniczy. Odczyt cudzego
-konta albo próba przelewu z niego zwraca 404. Sam endpoint rejestracji jest publiczny.
+konta albo próba przelewu z niego zwraca 404.
+
+Wyślij `email` i `password` jako JSON do `POST /api/v1/auth/login`. Używaj zwróconego
+`accessToken` w nagłówku `Authorization: Bearer <token>`. Token wygasa po 15 minutach.
+Rejestracja i logowanie to jedyne publiczne endpointy API.
 
 Nowego użytkownika zarejestrujesz przez `POST /api/v1/auth/register` z polami
 `name`, `surname`, `email` i `password` (minimum 12 znaków). Następnie możesz
@@ -61,7 +66,10 @@ CREATE DATABASE fintrack_demo OWNER fintrack;
 ```
 
 Ustaw hasło interaktywnie poleceniem `\password fintrack`, a w konfiguracji
-uruchomieniowej IntelliJ ustaw `FINTRACK_DB_PASSWORD`. Zmienne
+uruchomieniowej IntelliJ ustaw `FINTRACK_DB_PASSWORD`. Dla profilu `postgres`
+ustaw też `FINTRACK_JWT_SECRET`: losowy klucz o co najmniej 32 bajtach w Base64.
+Profil demo może sam wygenerować tymczasowy klucz, który wygasa przy restarcie.
+Zmienne
 `FINTRACK_DB_USER` i `FINTRACK_DB_URL` są potrzebne tylko wtedy, gdy zmieniasz
 domyślnego użytkownika `fintrack` lub adres bazy. Nie zapisuj hasła w repozytorium.
 
@@ -93,6 +101,6 @@ utworzenie przelewu, jego ponowienie, konflikt klucza i historię.
 `mvn test` uruchamia tymczasowy natywny serwer PostgreSQL bez Dockera. Sprawdza poprawny przelew i historię, odrzucanie niepoprawnych żądań,
 wycofanie zmian przy błędzie zapisu historii oraz jednoczesne przelewy z tego samego konta.
 
-Demo używa fikcyjnych danych i jest dostępne wyłącznie lokalnie. HTTP Basic przez zwykły
-HTTP służy wyłącznie do lokalnego demo; w sieci wymagane jest TLS. Nie używaj
+Demo używa fikcyjnych danych i jest dostępne wyłącznie lokalnie. Przesyłanie hasła lub JWT
+przez zwykły HTTP służy wyłącznie do lokalnego demo; w sieci wymagane jest TLS. Nie używaj
 wersji demonstracyjnej do prawdziwych rozliczeń.

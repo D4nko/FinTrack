@@ -35,6 +35,7 @@ class LocalPersistenceTest {
                 "--server.port=0",
                 "--spring.datasource.url=" + path,
                 "--spring.datasource.username=postgres",
-                "--spring.datasource.password=");
+                "--spring.datasource.password=",
+                "--fintrack.jwt.secret=" + java.util.Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32)));
     }
 }

@@ -11,8 +11,14 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import pl.engineering.repository.UserRepository;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.*;
+import pl.engineering.service.JwtTokenService;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -29,11 +35,14 @@ class SecurityIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired ObjectMapper json;
+    @Autowired JwtEncoder encoder;
 
     @Test
     void requiresCredentialsAndHidesOtherUsersAccounts() throws Exception {
         mvc.perform(get("/api/v1/accounts")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/v1/accounts").header("Authorization", auth("sender@fintrack.test", "wrong")))
+        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", "sender@fintrack.test", "password", "wrong"))))
                 .andExpect(status().isUnauthorized());
         String sender = auth("sender@fintrack.test", "FinTrackDemo123!");
         mvc.perform(get("/api/v1/accounts").header("Authorization", sender))
@@ -79,8 +88,30 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
     }
 
-    private static String auth(String email, String password) {
-        return "Basic " + Base64.getEncoder().encodeToString((email + ":" + password)
-                .getBytes(StandardCharsets.UTF_8));
+    @Test
+    void rejectsExpiredTokenAndWrongAudience() throws Exception {
+        Instant now = Instant.now();
+        mvc.perform(get("/api/v1/accounts").header("Authorization", signed("fintrack-api", now.minusSeconds(120))))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/accounts").header("Authorization", signed("another-service", now.plusSeconds(600))))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/accounts").header("Authorization", "Bearer invalid.token.value"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private String signed(String audience, Instant expiresAt) {
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(JwtTokenService.ISSUER)
+                .subject("sender@fintrack.test").audience(List.of(audience))
+                .issuedAt(Instant.now().minusSeconds(600)).expiresAt(expiresAt).build();
+        return "Bearer " + encoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    private String auth(String email, String password) throws Exception {
+        var result = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", email, "password", password))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresIn").value(900)).andReturn();
+        return "Bearer " + json.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
     }
 }

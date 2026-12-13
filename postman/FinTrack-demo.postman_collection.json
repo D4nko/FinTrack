@@ -1,10 +1,19 @@
 {
   "info": {
-    "name": "FinTrack – demo H2",
+    "name": "FinTrack – PostgreSQL i JWT",
     "description": "Run in order on a newly started demo profile (in-memory H2).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "auth": {"type":"basic","basic":[{"key":"username","value":"sender@fintrack.test","type":"string"},{"key":"password","value":"{{demoPassword}}","type":"string"}]},
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{senderToken}}",
+        "type": "string"
+      }
+    ]
+  },
   "variable": [
     {
       "key": "baseUrl",
@@ -18,9 +27,123 @@
       "key": "transferId",
       "value": ""
     },
-    {"key":"demoPassword","value":"FinTrackDemo123!"}
+    {
+      "key": "demoPassword",
+      "value": "FinTrackDemo123!"
+    },
+    {
+      "key": "senderToken",
+      "value": ""
+    },
+    {
+      "key": "recipientToken",
+      "value": ""
+    }
   ],
   "item": [
+    {
+      "name": "Reject missing JWT",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login sender",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"sender@fintrack.test\",\"password\":\"{{demoPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Login succeeds\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().tokenType).to.eql(\"Bearer\"); });",
+              "pm.collectionVariables.set(\"senderToken\", pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login recipient",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"recipient@fintrack.test\",\"password\":\"{{demoPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Login succeeds\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().tokenType).to.eql(\"Bearer\"); });",
+              "pm.collectionVariables.set(\"recipientToken\", pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hide another owner account",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts/DEMO-002"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
     {
       "name": "Initial sender balance",
       "request": {
@@ -42,7 +165,16 @@
     {
       "name": "Initial recipient balance",
       "request": {
-        "auth": {"type":"basic","basic":[{"key":"username","value":"recipient@fintrack.test","type":"string"},{"key":"password","value":"{{demoPassword}}","type":"string"}]},
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{recipientToken}}",
+              "type": "string"
+            }
+          ]
+        },
         "method": "GET",
         "url": "{{baseUrl}}/api/v1/accounts/DEMO-002"
       },
@@ -220,7 +352,16 @@
     {
       "name": "Final recipient balance",
       "request": {
-        "auth": {"type":"basic","basic":[{"key":"username","value":"recipient@fintrack.test","type":"string"},{"key":"password","value":"{{demoPassword}}","type":"string"}]},
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{recipientToken}}",
+              "type": "string"
+            }
+          ]
+        },
         "method": "GET",
         "url": "{{baseUrl}}/api/v1/accounts/DEMO-002"
       },
@@ -267,16 +408,11 @@
         "method": "GET",
         "url": "{{baseUrl}}/api/v1/accounts/DEMO-002/ledger",
         "auth": {
-          "type": "basic",
-          "basic": [
+          "type": "bearer",
+          "bearer": [
             {
-              "key": "username",
-              "value": "recipient@fintrack.test",
-              "type": "string"
-            },
-            {
-              "key": "password",
-              "value": "{{demoPassword}}",
+              "key": "token",
+              "value": "{{recipientToken}}",
               "type": "string"
             }
           ]
