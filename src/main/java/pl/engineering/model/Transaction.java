@@ -13,7 +13,8 @@ import java.time.LocalDateTime;
 @Setter
 @NoArgsConstructor
 @Entity
-@Table(name = "`transaction`")
+@Table(name = "`transaction`", uniqueConstraints = @UniqueConstraint(
+        name = "uk_transaction_sender_key", columnNames = {"sender_id", "idempotency_key_hash"}))
 public class Transaction implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -23,6 +24,9 @@ public class Transaction implements Serializable {
     private BigDecimal amount;
     @Column(nullable = false)
     private LocalDateTime transactionDate;
+
+    @Column(name = "idempotency_key_hash", length = 64, updatable = false)
+    private String idempotencyKeyHash;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sender_id", nullable = false)

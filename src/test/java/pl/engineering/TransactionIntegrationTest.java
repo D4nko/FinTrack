@@ -114,6 +114,57 @@ class TransactionIntegrationTest {
         }
     }
 
+    @Test
+    void retriesReturnOriginalTransferEvenWhenRemainingBalanceIsTooLow() throws Exception {
+        var request = post("/api/v1/transactions").header("Idempotency-Key", "order-1")
+                .contentType(MediaType.APPLICATION_JSON).content(body("DEMO-002", "80.00"));
+        mvc.perform(request).andExpect(status().isCreated());
+        int originalId = transactions.findAll().get(0).getId();
+        mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(originalId));
+        mvc.perform(post("/api/v1/transactions").header("Idempotency-Key", "order-1")
+                .contentType(MediaType.APPLICATION_JSON).content(body("DEMO-002", "70.00")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Idempotency-Key already used for a different transfer"));
+        assertThat(balance("DEMO-001")).isEqualByComparingTo("20.00");
+        assertThat(balance("DEMO-002")).isEqualByComparingTo("100.00");
+        assertThat(transactions.count()).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentRequestsWithSameKeyCreateExactlyOneTransfer() throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<TransactionService.TransferResult> transfer = () -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
+                return service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("30"), "shared-key");
+            };
+            var first = pool.submit(transfer);
+            var second = pool.submit(transfer);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            var a = first.get(10, TimeUnit.SECONDS);
+            var b = second.get(10, TimeUnit.SECONDS);
+            assertThat(a.transaction().getId()).isEqualTo(b.transaction().getId());
+            assertThat(a.replayed()).isNotEqualTo(b.replayed());
+            assertThat(balance("DEMO-001")).isEqualByComparingTo("70.00");
+            assertThat(balance("DEMO-002")).isEqualByComparingTo("50.00");
+            assertThat(transactions.count()).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void invalidIdempotencyKeyDoesNotCreateTransfer() throws Exception {
+        mvc.perform(post("/api/v1/transactions").header("Idempotency-Key", "not a valid key")
+                .contentType(MediaType.APPLICATION_JSON).content(body("DEMO-002", "10")))
+                .andExpect(status().isBadRequest());
+        assertUnchanged();
+    }
+
     private void assertUnchanged() {
         assertThat(balance("DEMO-001")).isEqualByComparingTo("100.00");
         assertThat(balance("DEMO-002")).isEqualByComparingTo("20.00");

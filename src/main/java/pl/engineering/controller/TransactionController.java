@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import pl.engineering.dto.TransactionDto;
 import pl.engineering.dto.requset.CreateTransactionRequest;
@@ -18,10 +19,12 @@ public class TransactionController {
     private final TransactionService transactionService;
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public TransactionDto createTransaction(@RequestBody CreateTransactionRequest request) {
-        return transactionService.transferFunds(request.getSenderAccountNumber(),
-                request.getRecipientAccountNumber(), request.getAmount());
+    public ResponseEntity<TransactionDto> createTransaction(@RequestBody CreateTransactionRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        var result = transactionService.transferFunds(request.getSenderAccountNumber(),
+                request.getRecipientAccountNumber(), request.getAmount(), key);
+        return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
+                .body(result.transaction());
     }
 
     @GetMapping("/history")

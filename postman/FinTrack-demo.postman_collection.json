@@ -1,0 +1,236 @@
+{
+  "info": {
+    "name": "FinTrack – demo H2",
+    "description": "Run in order on a newly started demo profile (in-memory H2).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "transferKey",
+      "value": ""
+    },
+    {
+      "key": "transferId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Initial sender balance",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts/DEMO-001"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Initial sender balance is 1000\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().balance).to.eql(1000); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Initial recipient balance",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts/DEMO-002"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Initial recipient balance is 200\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().balance).to.eql(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create transfer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{transferKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"senderAccountNumber\": \"DEMO-001\",\n  \"recipientAccountNumber\": \"DEMO-002\",\n  \"amount\": 250\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"transferKey\", \"demo-\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"transferId\", String(pm.response.json().id));",
+              "pm.test(\"Transferred 250\", () => pm.expect(pm.response.json().amount).to.eql(250));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retry the same transfer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{transferKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"senderAccountNumber\": \"DEMO-001\",\n  \"recipientAccountNumber\": \"DEMO-002\",\n  \"amount\": 250\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Same transfer id\", () => pm.expect(String(pm.response.json().id)).to.eql(pm.collectionVariables.get(\"transferId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject the same key with changed amount",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{transferKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"senderAccountNumber\": \"DEMO-001\",\n  \"recipientAccountNumber\": \"DEMO-002\",\n  \"amount\": 249\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "History contains one transfer",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/transactions/history"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Exactly one transfer\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().totalElements).to.eql(1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Final sender balance",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts/DEMO-001"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Final sender balance is 750\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().balance).to.eql(750); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Final recipient balance",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts/DEMO-002"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Final recipient balance is 450\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().balance).to.eql(450); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -27,6 +27,20 @@ Przykładowy JSON do POST (nagłówek `Content-Type: application/json`):
 Po przelewie 250 początkowe salda 1000 i 200 zmienią się na 750 i 450.
 Nieprawidłowa kwota lub to samo konto: 400. Brak konta: 404. Brak środków: 409.
 
+## Ponawianie żądania przelewu
+
+Wyślij np. nagłówek `Idempotency-Key: demo-transfer-001`. Pierwszy zapis zwraca
+201, a ponowienie z tym samym kluczem, kontami i kwotą zwraca 200 i ten sam ID
+bez ponownej zmiany sald. Użycie klucza z innymi danymi przelewu zwraca 409.
+Klucz jest opcjonalny dla zgodności z wcześniejszym API i jest unikalny w obrębie
+konta nadawcy. Bez klucza każde żądanie zleca nowy przelew.
+
+## Postman
+
+Zaimportuj `postman/FinTrack-demo.postman_collection.json` do Postmana i uruchom
+kolekcję od początku na świeżo uruchomionym profilu demo. Sprawdza ona salda,
+utworzenie przelewu, jego ponowienie, konflikt klucza i historię.
+
 ## Testy
 
 `mvn test` sprawdza poprawny przelew i historię, odrzucanie niepoprawnych żądań,
