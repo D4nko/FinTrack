@@ -2,6 +2,30 @@
 
 Projekt pracy inżynierskiej: symulowane przelewy między kontami w Spring Boot.
 
+## Uruchomienie z Docker Compose
+
+Uruchom Docker Desktop w trybie kontenerów Linux. W katalogu głównym projektu:
+```powershell
+docker compose up --build -d --wait
+docker compose ps
+```
+
+Otwórz **http://127.0.0.1:8088**. Przycisk **Demo nadawca** wypełnia
+dane logowania. React i API są dostępne pod tym samym adresem; w Postmanie
+ustaw `baseUrl` na `http://127.0.0.1:8088`. Przy pierwszym uruchomieniu
+Docker musi pobrać obrazy i zależności.
+
+- `FINTRACK_WEB_PORT` pozwala zmienić port 8088. Aplikacja jest wystawiona tylko lokalnie.
+- PostgreSQL nie publikuje portu na hoście. Używa osobnego wolumenu i nie
+  łączy się z bazą uruchomioną poza Compose.
+- `docker compose down` zatrzymuje zestaw, **nie usuwając danych**. Aby
+  zachować salda, nie dodawaj opcji `--volumes`.
+- Domyślne hasło bazy i konta użytkowników to dane demo. Nie udostępniaj
+  tej konfiguracji w internecie. Po restarcie backendu trzeba zalogować
+  się ponownie, jeśli nie ustawiono stałego `FINTRACK_JWT_SECRET`.
+  Jeśli zmieniasz hasło bazy, pamiętaj, że zmienne obrazu PostgreSQL inicjalizują
+  hasło tylko przy tworzeniu nowego wolumenu.
+
 ## Uruchomienie lokalnego demo w IntelliJ IDEA
 
 1. Otwórz `pom.xml` jako projekt Maven (Java 17) i przygotuj bazę PostgreSQL według kroków poniżej.

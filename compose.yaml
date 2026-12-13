@@ -1,0 +1,56 @@
+name: fintrack
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: fintrack_demo
+      POSTGRES_USER: fintrack
+      POSTGRES_PASSWORD: ${FINTRACK_DB_PASSWORD:-fintrack_demo_only}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      SERVER_ADDRESS: "0.0.0.0"
+      FINTRACK_DB_URL: jdbc:postgresql://db:5432/fintrack_demo
+      FINTRACK_DB_USER: fintrack
+      FINTRACK_DB_PASSWORD: ${FINTRACK_DB_PASSWORD:-fintrack_demo_only}
+      FINTRACK_JWT_SECRET: ${FINTRACK_JWT_SECRET:-}
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FINTRACK_WEB_PORT:-8088}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

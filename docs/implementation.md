@@ -30,7 +30,11 @@ Klient nie wylicza sald: pokazuje dane z serwera, zachowując tekstową precyzj�
 kwot z odpowiedzi JSON. Po niepewnym wyniku ponawia to samo żądanie z tym samym
 kluczem, dopóki użytkownik nie zmieni danych w formularzu.
 
-Poza aktualnym zakresem jest uruchamianie w Dockerze.
+Docker Compose uruchamia PostgreSQL, backend i frontend w oddzielnych
+kontenerach. Kontenery komunikują się po nazwach usług. Nginx przekazuje
+`/api/v1` do Spring Boota i jako jedyny publikuje port na komputerze.
+Nazwany wolumen przechowuje dane PostgreSQL poza cyklem życia kontenerów.
+Profil pozostaje lokalnym demo; nie jest to konfiguracja produkcyjna.
 
 ## Przebieg przelewu
 

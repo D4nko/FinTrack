@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('browser transfers money and shows both ledger entries without Docker', async ({ page }) => {
+test('browser transfers money and shows both ledger entries', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Demo nadawca' }).click()
   await page.getByRole('button', { name: 'Zaloguj się', exact: true }).click()
