@@ -1,0 +1,37 @@
+# FinTrack: opis implementacji
+
+## Cel i zakres
+
+FinTrack symuluje przelewy wewnętrzne między kontami w jednej umownej walucie (PLN). Backend udostępnia rejestrację, logowanie, tworzenie i odczyt własnych kont, przelewy, historię oraz dziennik obciążeń i uznań. Nie łączy się z bankiem. Środki demonstracyjne pochodzą z danych startowych profilu demo; konta otwarte przez użytkownika startują od zera.
+
+## Architektura
+
+Monolit Java 17 / Spring Boot z trzema warstwami: kontroler REST, serwis transakcyjny i repozytorium Spring Data JPA. Kontroler przyjmuje dane żądania i zwraca DTO. Serwis sprawdza reguły biznesowe i dostęp do kont, a repozytorium komunikuje się z bazą. Spring Security weryfikuje tożsamość w każdym żądaniu; hasła przechowujemy jako skróty BCrypt. Konta i historię filtruje serwer na podstawie uwierzytelnionego użytkownika.
+
+```mermaid
+erDiagram
+    USERS ||--o{ ACCOUNT : owns
+    USERS ||--o{ TRANSFER : initiates
+    ACCOUNT ||--o{ TRANSFER : sends
+    ACCOUNT ||--o{ TRANSFER : receives
+    TRANSFER ||--o{ LEDGER_ENTRY : records
+    ACCOUNT ||--o{ LEDGER_ENTRY : records
+```
+
+W schemacie SQL encja TRANSFER to tabela `transaction`. Każdy zapisany przelew ma dokładnie jeden wpis DEBIT i jeden CREDIT, tworzone w serwisowym przebiegu operacji. Ograniczenie unikalności w bazie pilnuje, by dany kierunek nie wystąpił w przelewie dwa razy. Kwoty zapisujemy jako `NUMERIC(19,2)` i liczymy przez `BigDecimal`. Ułamki mniejsze niż grosz są odrzucane, a nie zaokrąglane.
+
+## Przebieg przelewu
+
+1. Zweryfikuj kwotę i własność konta nadawcy, znajdź identyfikator odbiorcy.
+2. Zablokuj oba wiersze kont w kolejności rosnących identyfikatorów. Odczyt salda następuje dopiero po uzyskaniu blokady.
+3. Jeżeli podano klucz ponowienia, sprawdź zapisany przelew w zakresie konta nadawcy. Zgodne dane zwracają istniejący wynik, zmienione dane powodują konflikt.
+4. Sprawdź saldo, obciąż nadawcę, uznaj odbiorcę, zapisz przelew i dwa wpisy dziennika w tej samej transakcji bazodanowej.
+5. Przy błędzie baza nie zatwierdza żadnej części operacji.
+
+## Profile i ograniczenia
+
+- `demo`: chwilowa baza H2, dwa fikcyjne konta z saldami 1000 i 200.
+- `local`: plikowa H2 z trwałymi danymi; skrypt inicjalizacyjny nie kasuje istniejących danych. Zmiany schematu po pierwszej wersji powinny dostać osobne migracje.
+- Weryfikacja dotyczy H2. Istniejąca konfiguracja MySQL nie jest częścią demonstracji ani testów.
+- Nie wykonano integracji z bankiem, przelewów wielowalutowych, doładowań ani anulowania. Dane startowe nie są wpisami DEBIT/CREDIT.
+- Nie jest to system produkcyjny. Dostęp jest lokalny; wdrożenie sieciowe wymaga m.in. TLS, zarządzania sekretami i osobnych testów na docelowej bazie.

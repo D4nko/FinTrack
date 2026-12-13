@@ -14,6 +14,7 @@ Projekt pracy inżynierskiej: symulowane przelewy między kontami w Spring Boot.
 | POST | `/api/v1/accounts` |
 | GET | `/api/v1/accounts` |
 | GET | `/api/v1/accounts/DEMO-001` |
+| GET | `/api/v1/accounts/DEMO-001/ledger` |
 | POST | `/api/v1/transactions` |
 | GET | `/api/v1/transactions/history` |
 
@@ -37,6 +38,7 @@ Przykładowy JSON do przelewu jako `sender@fintrack.test` (`Content-Type: applic
 ```
 
 Po przelewie 250 początkowe salda 1000 i 200 zmienią się na 750 i 450.
+Dziennik pokaże zapis `DEBIT` u nadawcy i `CREDIT` u odbiorcy, oba po 250 i z tym samym ID przelewu.
 Nieprawidłowa kwota lub to samo konto: 400. Brak konta: 404. Brak środków: 409.
 
 ## Ponawianie żądania przelewu
@@ -47,11 +49,26 @@ bez ponownej zmiany sald. Użycie klucza z innymi danymi przelewu zwraca 409.
 Klucz jest opcjonalny dla zgodności z wcześniejszym API i jest unikalny w obrębie
 konta nadawcy. Bez klucza każde żądanie zleca nowy przelew.
 
+## Trwała baza lokalna
+
+Zamiast `demo` uruchom profil `local`: `--spring.profiles.active=local`.
+H2 zapisuje dane w katalogu `.fintrack/`; restart aplikacji ich nie usuwa.
+Ten profil nie tworzy kont demonstracyjnych ani nie łączy się z MySQL. Skrypt
+inicjalizacyjny tworzy brakujące tabele, a Hibernate sprawdza zgodność schematu.
+
+Z terminala użyj `mvn spring-boot:run "-Dspring-boot.run.profiles=demo"`
+lub zmień `demo` na `local`.
+
 ## Postman
 
 Zaimportuj `postman/FinTrack-demo.postman_collection.json` do Postmana i uruchom
 kolekcję od początku na świeżo uruchomionym profilu demo. Sprawdza ona salda,
 utworzenie przelewu, jego ponowienie, konflikt klucza i historię.
+
+## Materiały do pracy inżynierskiej
+
+- [Architektura i decyzje](docs/implementation.md)
+- [Scenariusz demonstracji i kryteria akceptacji](docs/defense-demo.md)
 
 ## Testy
 

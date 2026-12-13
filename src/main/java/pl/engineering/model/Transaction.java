@@ -8,6 +8,9 @@ import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Setter
@@ -40,11 +43,16 @@ public class Transaction implements Serializable {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    @OneToMany(mappedBy = "transfer", cascade = CascadeType.PERSIST)
+    private List<LedgerEntry> ledgerEntries = new ArrayList<>();
+
     public Transaction(BigDecimal amount, Account sender, Account recipient, User user) {
         this.amount = amount;
         this.sender = sender;
         this.recipient = recipient;
         this.user = user;
-        this.transactionDate = LocalDateTime.now();
+        this.transactionDate = LocalDateTime.now(ZoneOffset.UTC);
+        ledgerEntries.add(new LedgerEntry(this, sender, LedgerEntry.Direction.DEBIT, amount));
+        ledgerEntries.add(new LedgerEntry(this, recipient, LedgerEntry.Direction.CREDIT, amount));
     }
 }

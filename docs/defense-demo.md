@@ -1,0 +1,16 @@
+# Scenariusz demonstracji FinTrack
+
+Uruchom profil `demo`, zaimportuj kolekcję z katalogu `postman/` i otwórz jej wyniki. Każdy pełny przebieg zacznij po restarcie profilu demo.
+
+| Scenariusz | Oczekiwany wynik |
+| --- | --- |
+| Przelew 250 z DEMO-001 na DEMO-002 | HTTP 201, salda 750 i 450, jeden przelew w historii |
+| Ponów żądanie z tym samym kluczem | HTTP 200, ten sam identyfikator, niezmienione salda |
+| Zmień kwotę, ale zostaw klucz | HTTP 409, bez dodatkowego przelewu |
+| Sprawdź dziennik obu kont | DEBIT i CREDIT po 250 pod tym samym identyfikatorem |
+| Odczytaj cudze konto albo zleć przelew z niego | HTTP 404; konto nie jest ujawniane |
+| Wyślij żądanie bez poprawnego hasła | HTTP 401 |
+
+W terminalu uruchom `mvn test`. Na obronie pokaż szczególnie test równoległych przelewów: z salda 100 dwa żądania po 80 nie mogą zakończyć się sukcesem. Pokaż też test, w którym baza odrzuca zapis przelewu: nie powstaje wpis w historii ani dzienniku i oba salda pozostają bez zmian.
+
+Wnioski do omówienia: czym różni się atomowość od idempotencji, po co konta są blokowane w stałym porządku, jakie własności sprawdzono na H2 i czego jeszcze nie wiadomo o środowisku docelowym.

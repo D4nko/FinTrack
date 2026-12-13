@@ -235,6 +235,71 @@
           }
         }
       ]
+    },
+    {
+      "name": "Sender ledger",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts/DEMO-001/ledger"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"One DEBIT of 250 for the same transfer\", () => {",
+              "    pm.response.to.have.status(200);",
+              "    const page = pm.response.json();",
+              "    pm.expect(page.totalElements).to.eql(1);",
+              "    pm.expect(page.content[0].direction).to.eql(\"DEBIT\");",
+              "    pm.expect(page.content[0].amount).to.eql(250);",
+              "    pm.expect(String(page.content[0].transferId)).to.eql(pm.collectionVariables.get(\"transferId\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Recipient ledger",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts/DEMO-002/ledger",
+        "auth": {
+          "type": "basic",
+          "basic": [
+            {
+              "key": "username",
+              "value": "recipient@fintrack.test",
+              "type": "string"
+            },
+            {
+              "key": "password",
+              "value": "{{demoPassword}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"One CREDIT of 250 for the same transfer\", () => {",
+              "    pm.response.to.have.status(200);",
+              "    const page = pm.response.json();",
+              "    pm.expect(page.totalElements).to.eql(1);",
+              "    pm.expect(page.content[0].direction).to.eql(\"CREDIT\");",
+              "    pm.expect(page.content[0].amount).to.eql(250);",
+              "    pm.expect(String(page.content[0].transferId)).to.eql(pm.collectionVariables.get(\"transferId\"));",
+              "});"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

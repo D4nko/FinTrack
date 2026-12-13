@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import pl.engineering.exeptions.InsufficientBalanceException;
 import pl.engineering.repository.TransactionRepository;
+import pl.engineering.repository.LedgerEntryRepository;
 import pl.engineering.service.TransactionService;
 
 import java.math.BigDecimal;
@@ -36,10 +37,12 @@ class TransactionIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired TransactionService service;
     @Autowired TransactionRepository transactions;
+    @Autowired LedgerEntryRepository ledger;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
     void resetDemoData() {
+        ledger.deleteAll();
         transactions.deleteAll();
         jdbc.update("update account set balance = 100.00 where account_number = 'DEMO-001'");
         jdbc.update("update account set balance = 20.00 where account_number = 'DEMO-002'");
@@ -61,6 +64,17 @@ class TransactionIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get("/api/v1/transactions/history").header("Authorization", auth(SENDER, DEMO_PASSWORD)).param("minAmount", "31"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/accounts/DEMO-001/ledger").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
+                .andExpect(jsonPath("$.content[0].amount").value(30));
+        mvc.perform(get("/api/v1/accounts/DEMO-002/ledger").header("Authorization", auth(RECIPIENT, DEMO_PASSWORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].amount").value(30));
+        mvc.perform(get("/api/v1/accounts/DEMO-002/ledger").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
+                .andExpect(status().isNotFound());
+        assertThat(ledger.count()).isEqualTo(2);
         mvc.perform(get("/api/v1/users/transactions").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.transactionCount").value(1));
     }
@@ -89,6 +103,19 @@ class TransactionIntegrationTest {
             jdbc.execute("alter table \"transaction\" drop constraint reject_test_amount");
         }
     }
+
+    @Test
+    void rollsBackBothBalancesAndTheFirstEntryWhenCreditCannotBeSaved() {
+        jdbc.execute("alter table ledger_entry add constraint reject_test_credit check (direction <> 'CREDIT' or amount <> 14.00)");
+        try {
+            assertThatThrownBy(() -> service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("14.00"), null, SENDER))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertUnchanged();
+        } finally {
+            jdbc.execute("alter table ledger_entry drop constraint reject_test_credit");
+        }
+    }
+
 
     @Test
     void concurrentTransfersCannotSpendSameBalanceTwice() throws Exception {
@@ -133,6 +160,7 @@ class TransactionIntegrationTest {
         assertThat(balance("DEMO-001")).isEqualByComparingTo("20.00");
         assertThat(balance("DEMO-002")).isEqualByComparingTo("100.00");
         assertThat(transactions.count()).isEqualTo(1);
+        assertThat(ledger.count()).isEqualTo(2);
     }
 
     @Test
@@ -174,6 +202,7 @@ class TransactionIntegrationTest {
         assertThat(balance("DEMO-001")).isEqualByComparingTo("100.00");
         assertThat(balance("DEMO-002")).isEqualByComparingTo("20.00");
         assertThat(transactions.count()).isZero();
+        assertThat(ledger.count()).isZero();
     }
 
     private BigDecimal balance(String number) {
