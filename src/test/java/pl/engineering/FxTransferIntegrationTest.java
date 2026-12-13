@@ -79,7 +79,8 @@ class FxTransferIntegrationTest {
                 .andExpect(jsonPath("$.targetAmount").value(100)).andExpect(jsonPath("$.rateTableNumber").value(ORIGINAL));
         mvc.perform(post(TRANSFER).header("Authorization", auth(SENDER)).header("Idempotency-Key", "fx-2")
                         .contentType(MediaType.APPLICATION_JSON).content(body("DEMO-001", "DEMO-EUR", "430", ORIGINAL)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EXCHANGE_RATE_CHANGED"));
         expectBalances("570", "100");
         assertThat(jdbc.queryForObject("select count(*) from transfers", Long.class)).isEqualTo(1);
     }

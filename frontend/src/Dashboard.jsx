@@ -18,24 +18,29 @@ export default function Dashboard({ session, onLogout, theme }) {
   const [message, setMessage] = useState(null)
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false)
   const [creating, setCreating] = useState(false)
   const [revision, setRevision] = useState(0)
   const attempt = useRef(null)
   const inFlight = useRef(false)
 
-  const fail = useCallback(error => {
+  const fail = useCallback((error, unresolved = false) => {
     if (error.name === 'AbortError') return
     if (error.status === 401) {
-      onLogout('Sesja wygasła. Zaloguj się ponownie.')
+      onLogout(unresolved
+        ? 'Sesja wygasła. Po zalogowaniu sprawdź historię, zanim ponownie zlecisz przelew.'
+        : 'Sesja wygasła. Zaloguj się ponownie.')
       return
     }
     setMessage({ error: true, text: errorMessage(error) })
   }, [onLogout])
 
   useEffect(() => {
-    const timeout = setTimeout(() => onLogout('Sesja wygasła. Zaloguj się ponownie.'), Math.max(0, expiresAt - Date.now()))
+    const timeout = setTimeout(() => onLogout(sending || awaitingConfirmation
+      ? 'Sesja wygasła. Po zalogowaniu sprawdź historię, zanim ponownie zlecisz przelew.'
+      : 'Sesja wygasła. Zaloguj się ponownie.'), Math.max(0, expiresAt - Date.now()))
     return () => clearTimeout(timeout)
-  }, [expiresAt, onLogout])
+  }, [expiresAt, onLogout, sending, awaitingConfirmation])
 
   useEffect(() => {
     const control = new AbortController()
@@ -90,6 +95,7 @@ export default function Dashboard({ session, onLogout, theme }) {
     inFlight.current = true
     setSending(true)
     setMessage(null)
+    let confirmationSent = false
     try {
       if (!preview) {
         setPreview(await api('/transactions/quote', { method: 'POST', body: input, token }))
@@ -100,7 +106,10 @@ export default function Dashboard({ session, onLogout, theme }) {
       if (attempt.current?.fingerprint !== fingerprint) {
         attempt.current = { fingerprint, key: crypto.randomUUID() }
       }
+      confirmationSent = true
       const transfer = await api('/transactions', { method: 'POST', body, token, key: attempt.current.key })
+      if (!Number.isSafeInteger(transfer?.id) || transfer.id <= 0) throw new Error('Invalid transfer response')
+      setAwaitingConfirmation(false)
       attempt.current = null
       setPreview(null)
       setMessage({ text: 'Przelew nr ' + transfer.id + ' został zapisany.' })
@@ -108,9 +117,21 @@ export default function Dashboard({ session, onLogout, theme }) {
       setAmount('')
       setRevision(value => value + 1)
     } catch (error) {
-      if (error.message === 'The exchange rate changed; request a new quote') setPreview(null)
-      // On an uncertain result, unchanged input and quote keep the same idempotency key.
-      fail(error)
+      const rateChanged = error.status === 409
+        && (error.code === 'EXCHANGE_RATE_CHANGED' || error.message === 'The exchange rate changed; request a new quote')
+      if (confirmationSent && rateChanged) {
+        attempt.current = null
+        setAwaitingConfirmation(false)
+        setPreview(null)
+        setMessage({ error: true, text: 'Kurs NBP się zmienił. Sprawdź podgląd ponownie.' })
+      } else if (confirmationSent && error.status !== 401
+          && (awaitingConfirmation || !error.status || error.status === 408 || error.status >= 500)) {
+        // Keep the submitted data and key together until the server confirms the result.
+        setAwaitingConfirmation(true)
+        setMessage({ error: true, text: 'Nie udało się potwierdzić wyniku. Ponów ten sam przelew lub sprawdź historię po ponownym zalogowaniu.' })
+      } else {
+        fail(error, confirmationSent && awaitingConfirmation)
+      }
     } finally {
       inFlight.current = false
       setSending(false)
@@ -121,7 +142,9 @@ export default function Dashboard({ session, onLogout, theme }) {
   return <>
     <header className="app-header">
       <Brand />
-      <div className="session"><span className="session-email">{email}</span>{theme}<button className="secondary" onClick={() => onLogout()}>Wyloguj</button></div>
+      <div className="session"><span className="session-email">{email}</span>{theme}<button className="secondary" onClick={() => onLogout(awaitingConfirmation || sending
+        ? 'Przed ponownym zleceniem przelewu sprawdź, czy jest już w historii.'
+        : '')}>Wyloguj</button></div>
     </header>
     <main className="shell">
       <section className="welcome">
@@ -137,14 +160,14 @@ export default function Dashboard({ session, onLogout, theme }) {
                 onChange={event => setNewCurrency(event.target.value)}>
               {['PLN', 'EUR', 'USD', 'GBP', 'CHF'].map(code => <option key={code}>{code}</option>)}
             </select></label>
-            <button type="button" className="secondary" onClick={createAccount} disabled={creating || sending}>Utwórz konto</button>
+            <button type="button" className="secondary" onClick={createAccount} disabled={creating || sending || awaitingConfirmation}>Utwórz konto</button>
           </div>
           {loading && accounts.length === 0 && <p className="muted" role="status">Ładowanie kont…</p>}
           {!loading && accounts.length === 0 && <p className="muted">Nie masz jeszcze konta. Utwórz je, aby rozpocząć.</p>}
           {selected && <div className="balance-card" aria-label="Saldo dostępne">
             <p>Saldo dostępne</p><strong>{money(selected.balance, selected.currency)}</strong><span>{selected.accountNumber}</span>
           </div>}
-          {accounts.length > 1 && <label>Wyświetlane konto<select value={account} disabled={sending} onChange={event => { setAccount(event.target.value); setPreview(null) }}>
+          {accounts.length > 1 && <label>Wyświetlane konto<select value={account} disabled={sending || awaitingConfirmation} onChange={event => { setAccount(event.target.value); setPreview(null) }}>
             {accounts.map(item => <option key={item.id} value={item.accountNumber}>{item.accountNumber} · {item.currency}</option>)}
           </select></label>}
         </section>
@@ -165,9 +188,9 @@ export default function Dashboard({ session, onLogout, theme }) {
                 Tabela {preview.rateTableNumber} z {preview.rateDate}.</small>}
             </section>}
             <button type="submit" className="primary" disabled={!selected || sending || creating}>
-              {sending ? 'Proszę czekać…' : preview ? 'Wykonaj przelew' : 'Podgląd przelewu'}
+              {sending ? 'Proszę czekać…' : awaitingConfirmation ? 'Ponów ten sam przelew' : preview ? 'Wykonaj przelew' : 'Podgląd przelewu'}
             </button>
-            {preview && <button type="button" className="secondary" disabled={sending} onClick={() => setPreview(null)}>Zmień dane</button>}
+            {preview && <button type="button" className="secondary" disabled={sending || awaitingConfirmation} onClick={() => setPreview(null)}>Zmień dane</button>}
           </form>
         </section>
       </div>

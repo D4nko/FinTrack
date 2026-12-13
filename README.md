@@ -85,7 +85,10 @@ W API wywołaj `POST /api/v1/transactions/quote` z numerami kont i kwotą.
 Przy przelewie między różnymi walutami przekaż zwrócone `rateTableNumber`
 w `POST /api/v1/transactions`. Jeżeli od podglądu zapisano nowszy kurs, API
 zwróci 409 i poprosi o nowy podgląd. Ponowienie już wykonanego żądania
-z tym samym kluczem zwraca oryginalny przelew i kurs.
+z tym samym kluczem zwraca oryginalny przelew i kurs. Gdy przeglądarka
+nie może potwierdzić wyniku, użyj **Ponów ten sam przelew**. FinTrack w tej
+karcie zachowa dane dyspozycji i klucz. Po zamknięciu lub odświeżeniu
+karty najpierw sprawdź historię, zanim ponownie zlecisz operację.
 
 Backend pobiera kursy EUR, USD, GBP i CHF z jednej [tabeli A NBP](https://api.nbp.pl/),
 zapisuje tabelę w PostgreSQL i odświeża ją co godzinę. Nie odpytuje NBP

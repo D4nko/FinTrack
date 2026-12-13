@@ -17,6 +17,7 @@ export async function api(path, { method = 'GET', body, token, key, signal } = {
   if (!response.ok) {
     const error = new Error(payload?.detail ?? 'Nie udało się wykonać żądania.')
     error.status = response.status
+    error.code = payload?.code
     throw error
   }
   return payload

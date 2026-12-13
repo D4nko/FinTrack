@@ -34,8 +34,15 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
+    @ExceptionHandler(ExchangeRateChangedException.class)
+    ProblemDetail exchangeRateChanged(ExchangeRateChangedException exception) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setProperty("code", "EXCHANGE_RATE_CHANGED");
+        return problem;
+    }
+
     @ExceptionHandler({InsufficientBalanceException.class, IdempotencyConflictException.class,
-            EmailAlreadyRegisteredException.class, ExchangeRateChangedException.class})
+            EmailAlreadyRegisteredException.class})
     ProblemDetail transferConflict(RuntimeException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
