@@ -16,7 +16,7 @@ import java.util.List;
 @Setter
 @NoArgsConstructor
 @Entity
-@Table(name = "`transaction`", uniqueConstraints = @UniqueConstraint(
+@Table(name = "transfers", uniqueConstraints = @UniqueConstraint(
         name = "uk_transaction_sender_key", columnNames = {"sender_id", "idempotency_key_hash"}))
 public class Transaction implements Serializable {
     @Id

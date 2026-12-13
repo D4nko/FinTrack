@@ -18,7 +18,7 @@ erDiagram
     ACCOUNT ||--o{ LEDGER_ENTRY : records
 ```
 
-W schemacie SQL encja TRANSFER to tabela `transaction`. Każdy zapisany przelew ma dokładnie jeden wpis DEBIT i jeden CREDIT, tworzone w serwisowym przebiegu operacji. Ograniczenie unikalności w bazie pilnuje, by dany kierunek nie wystąpił w przelewie dwa razy. Kwoty zapisujemy jako `NUMERIC(19,2)` i liczymy przez `BigDecimal`. Ułamki mniejsze niż grosz są odrzucane, a nie zaokrąglane.
+W schemacie SQL encja TRANSFER to tabela `transfers`. Każdy zapisany przelew ma dokładnie jeden wpis DEBIT i jeden CREDIT, tworzone w serwisowym przebiegu operacji. Ograniczenie unikalności w bazie pilnuje, by dany kierunek nie wystąpił w przelewie dwa razy. Kwoty zapisujemy jako `NUMERIC(19,2)` i liczymy przez `BigDecimal`. Ułamki mniejsze niż grosz są odrzucane, a nie zaokrąglane.
 
 ## Przebieg przelewu
 
@@ -30,8 +30,8 @@ W schemacie SQL encja TRANSFER to tabela `transaction`. Każdy zapisany przelew 
 
 ## Profile i ograniczenia
 
-- `demo`: chwilowa baza H2, dwa fikcyjne konta z saldami 1000 i 200.
-- `local`: plikowa H2 z trwałymi danymi; skrypt inicjalizacyjny nie kasuje istniejących danych. Zmiany schematu po pierwszej wersji powinny dostać osobne migracje.
-- Weryfikacja dotyczy H2. Istniejąca konfiguracja MySQL nie jest częścią demonstracji ani testów.
+- `demo`: oddzielna baza PostgreSQL z dwoma fikcyjnymi kontami o początkowych saldach 1000 i 200.
+- `postgres`: trwała baza PostgreSQL bez danych demo. Skrypt inicjalizacyjny nie kasuje danych. Kolejna wersja schematu powinna dostać osobną migrację.
+- Testy integracyjne uruchamiają izolowane bazy na natywnym PostgreSQL, bez Dockera.
 - Nie wykonano integracji z bankiem, przelewów wielowalutowych, doładowań ani anulowania. Dane startowe nie są wpisami DEBIT/CREDIT.
 - Nie jest to system produkcyjny. Dostęp jest lokalny; wdrożenie sieciowe wymaga m.in. TLS, zarządzania sekretami i osobnych testów na docelowej bazie.

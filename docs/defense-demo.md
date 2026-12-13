@@ -1,6 +1,6 @@
 # Scenariusz demonstracji FinTrack
 
-Uruchom profil `demo`, zaimportuj kolekcję z katalogu `postman/` i otwórz jej wyniki. Każdy pełny przebieg zacznij po restarcie profilu demo.
+Uruchom profil `demo`, zaimportuj kolekcję z katalogu `postman/` i otwórz jej wyniki. Każdy pełny przebieg zacznij na świeżej bazie demonstracyjnej. Testowy launcher z README uruchamia w tym celu nową bazę PostgreSQL.
 
 | Scenariusz | Oczekiwany wynik |
 | --- | --- |
@@ -13,4 +13,4 @@ Uruchom profil `demo`, zaimportuj kolekcję z katalogu `postman/` i otwórz jej 
 
 W terminalu uruchom `mvn test`. Na obronie pokaż szczególnie test równoległych przelewów: z salda 100 dwa żądania po 80 nie mogą zakończyć się sukcesem. Pokaż też test, w którym baza odrzuca zapis przelewu: nie powstaje wpis w historii ani dzienniku i oba salda pozostają bez zmian.
 
-Wnioski do omówienia: czym różni się atomowość od idempotencji, po co konta są blokowane w stałym porządku, jakie własności sprawdzono na H2 i czego jeszcze nie wiadomo o środowisku docelowym.
+Wnioski do omówienia: czym różni się atomowość od idempotencji, po co konta są blokowane w stałym porządku, jakie własności sprawdzono na PostgreSQL i czego jeszcze nie wiadomo o środowisku docelowym.

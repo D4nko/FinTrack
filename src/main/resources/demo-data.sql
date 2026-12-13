@@ -1,7 +1,10 @@
-insert into users (name, surname, age, email) values
+INSERT INTO users (name, surname, age, email) VALUES
 ('Demo', 'Sender', 25, 'sender@fintrack.test'),
-('Demo', 'Recipient', 26, 'recipient@fintrack.test');
-insert into account (account_number, balance, user_id)
-select 'DEMO-001', 1000.00, id from users where surname = 'Sender';
-insert into account (account_number, balance, user_id)
-select 'DEMO-002', 200.00, id from users where surname = 'Recipient';
+('Demo', 'Recipient', 26, 'recipient@fintrack.test')
+ON CONFLICT (email) DO NOTHING;
+INSERT INTO account (account_number, balance, user_id)
+SELECT 'DEMO-001', 1000.00, id FROM users WHERE email = 'sender@fintrack.test'
+ON CONFLICT (account_number) DO NOTHING;
+INSERT INTO account (account_number, balance, user_id)
+SELECT 'DEMO-002', 200.00, id FROM users WHERE email = 'recipient@fintrack.test'
+ON CONFLICT (account_number) DO NOTHING;

@@ -8,6 +8,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -27,10 +29,15 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:fintrack-tests;DB_CLOSE_ON_EXIT=FALSE")
+@SpringBootTest
 @ActiveProfiles("demo")
 @AutoConfigureMockMvc
 class TransactionIntegrationTest {
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        PostgresIntegrationDatabase.configure(registry, "fintrack_transfers");
+    }
+
     private static final String SENDER = "sender@fintrack.test";
     private static final String RECIPIENT = "recipient@fintrack.test";
     private static final String DEMO_PASSWORD = "FinTrackDemo123!";
@@ -94,13 +101,13 @@ class TransactionIntegrationTest {
 
     @Test
     void rollsBackWhenDatabaseRejectsHistoryInsert() {
-        jdbc.execute("alter table \"transaction\" add constraint reject_test_amount check (amount <> 13.00)");
+        jdbc.execute("alter table transfers add constraint reject_test_amount check (amount <> 13.00)");
         try {
             assertThatThrownBy(() -> service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("13.00"), null, SENDER))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             assertUnchanged();
         } finally {
-            jdbc.execute("alter table \"transaction\" drop constraint reject_test_amount");
+            jdbc.execute("alter table transfers drop constraint reject_test_amount");
         }
     }
 

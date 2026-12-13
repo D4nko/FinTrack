@@ -4,9 +4,9 @@ Projekt pracy inżynierskiej: symulowane przelewy między kontami w Spring Boot.
 
 ## Uruchomienie lokalnego demo w IntelliJ IDEA
 
-1. Otwórz `pom.xml` jako projekt Maven (Java 17).
+1. Otwórz `pom.xml` jako projekt Maven (Java 17) i przygotuj bazę PostgreSQL według kroków poniżej.
 2. Uruchom klasę `pl.engineering.Main` z argumentem programu `--spring.profiles.active=demo`.
-3. API jest dostępne lokalnie pod `http://127.0.0.1:8080`. Profil demo nie łączy się z MySQL. Baza H2 jest tworzona na nowo przy każdym uruchomieniu.
+3. API jest dostępne lokalnie pod `http://127.0.0.1:8080`. Profil `demo` tworzy dane przykładowe w oddzielnej bazie, bez zerowania sald przy restarcie.
 
 | Metoda | Ścieżka |
 | --- | --- |
@@ -49,20 +49,38 @@ bez ponownej zmiany sald. Użycie klucza z innymi danymi przelewu zwraca 409.
 Klucz jest opcjonalny dla zgodności z wcześniejszym API i jest unikalny w obrębie
 konta nadawcy. Bez klucza każde żądanie zleca nowy przelew.
 
-## Trwała baza lokalna
+## PostgreSQL bez Dockera
 
-Zamiast `demo` uruchom profil `local`: `--spring.profiles.active=local`.
-H2 zapisuje dane w katalogu `.fintrack/`; restart aplikacji ich nie usuwa.
-Ten profil nie tworzy kont demonstracyjnych ani nie łączy się z MySQL. Skrypt
-inicjalizacyjny tworzy brakujące tabele, a Hibernate sprawdza zgodność schematu.
+Zainstaluj lokalny [PostgreSQL](https://www.postgresql.org/download/) i w
+`psql` jako administrator utwórz użytkownika aplikacji i dwie osobne bazy:
 
-Z terminala użyj `mvn spring-boot:run "-Dspring-boot.run.profiles=demo"`
-lub zmień `demo` na `local`.
+```sql
+CREATE ROLE fintrack LOGIN;
+CREATE DATABASE fintrack OWNER fintrack;
+CREATE DATABASE fintrack_demo OWNER fintrack;
+```
+
+Ustaw hasło interaktywnie poleceniem `\password fintrack`, a w konfiguracji
+uruchomieniowej IntelliJ ustaw `FINTRACK_DB_PASSWORD`. Zmienne
+`FINTRACK_DB_USER` i `FINTRACK_DB_URL` są potrzebne tylko wtedy, gdy zmieniasz
+domyślnego użytkownika `fintrack` lub adres bazy. Nie zapisuj hasła w repozytorium.
+
+Profil `postgres` używa bazy `fintrack` bez danych przykładowych, a profil
+`demo` używa `fintrack_demo`. Z terminala uruchom np.
+`mvn spring-boot:run "-Dspring-boot.run.profiles=demo"`. Schemat tworzy
+`src/main/resources/db/postgres-schema.sql`; Hibernate go weryfikuje.
+
+Jeśli chcesz tylko obejrzeć demo lub uruchomić Postmana, możesz uruchomić
+tymczasowy lokalny PostgreSQL z testowym launcherem, bez instalowania serwera:
+
+```powershell
+mvn test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=pl.engineering.DemoServer" "-Dexec.classpathScope=test"
+```
 
 ## Postman
 
 Zaimportuj `postman/FinTrack-demo.postman_collection.json` do Postmana i uruchom
-kolekcję od początku na świeżo uruchomionym profilu demo. Sprawdza ona salda,
+kolekcję od początku na nowej bazie demonstracyjnej (np. po ponownym uruchomieniu testowego launchera). Sprawdza ona salda,
 utworzenie przelewu, jego ponowienie, konflikt klucza i historię.
 
 ## Materiały do pracy inżynierskiej
@@ -72,7 +90,7 @@ utworzenie przelewu, jego ponowienie, konflikt klucza i historię.
 
 ## Testy
 
-`mvn test` sprawdza poprawny przelew i historię, odrzucanie niepoprawnych żądań,
+`mvn test` uruchamia tymczasowy natywny serwer PostgreSQL bez Dockera. Sprawdza poprawny przelew i historię, odrzucanie niepoprawnych żądań,
 wycofanie zmian przy błędzie zapisu historii oraz jednoczesne przelewy z tego samego konta.
 
 Demo używa fikcyjnych danych i jest dostępne wyłącznie lokalnie. HTTP Basic przez zwykły

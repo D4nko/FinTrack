@@ -1,24 +1,22 @@
 package pl.engineering;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import pl.engineering.dto.requset.RegisterUserRequest;
 import pl.engineering.service.AccountService;
 import pl.engineering.service.UserService;
 
-import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class LocalPersistenceTest {
-    @TempDir Path temp;
+
 
     @Test
-    void keepsAccountAndOwnerAfterFileDatabaseRestart() {
+    void keepsAccountAndOwnerAfterApplicationRestart() {
         String email = "persistent@fintrack.test";
-        String db = temp.resolve("fintrack").toAbsolutePath().toString().replace('\\', '/');
+        String db = PostgresIntegrationDatabase.createDatabase("fintrack_persistence");
         String accountNumber;
         try (var first = start(db)) {
             first.getBean(UserService.class).register(new RegisterUserRequest(
@@ -33,8 +31,10 @@ class LocalPersistenceTest {
     }
 
     private ConfigurableApplicationContext start(String path) {
-        return new SpringApplicationBuilder(Main.class).profiles("local").run(
+        return new SpringApplicationBuilder(Main.class).profiles("postgres").run(
                 "--server.port=0",
-                "--spring.datasource.url=jdbc:h2:file:" + path + ";DB_CLOSE_ON_EXIT=FALSE");
+                "--spring.datasource.url=" + path,
+                "--spring.datasource.username=postgres",
+                "--spring.datasource.password=");
     }
 }

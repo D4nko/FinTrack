@@ -6,6 +6,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import pl.engineering.repository.UserRepository;
 
@@ -16,10 +18,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:fintrack-security-tests;DB_CLOSE_ON_EXIT=FALSE")
+@SpringBootTest
 @ActiveProfiles("demo")
 @AutoConfigureMockMvc
 class SecurityIntegrationTest {
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        PostgresIntegrationDatabase.configure(registry, "fintrack_security");
+    }
+
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
 

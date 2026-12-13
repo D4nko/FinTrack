@@ -17,8 +17,10 @@ public class DemoUsersConfiguration {
         return args -> {
             for (String email : List.of("sender@fintrack.test", "recipient@fintrack.test")) {
                 var demo = users.findByEmail(email).orElseThrow();
-                demo.setPasswordHash(passwords.encode("FinTrackDemo123!"));
-                users.save(demo);
+                if (demo.getPasswordHash() == null) {
+                    demo.setPasswordHash(passwords.encode("FinTrackDemo123!"));
+                    users.save(demo);
+                }
             }
         };
     }
