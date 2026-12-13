@@ -23,7 +23,7 @@ public class UserController {
 
 
     @GetMapping("/transactions")
-    public ResponseEntity<Page> getUsersWithTransactionCount(Pageable pageable) {
+    public ResponseEntity<Page<UserTransactionCountDto>> getUsersWithTransactionCount(Pageable pageable) {
         Page<UserTransactionCountDto> usersWithTransactionCount = userService.findAllUsersWithTransactionCount(pageable);
         return ResponseEntity.ok(usersWithTransactionCount);
     }

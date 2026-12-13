@@ -5,30 +5,31 @@ import pl.engineering.model.Transaction;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 
 public class TransactionSpecification {
-
     public static Specification<Transaction> amountBetween(BigDecimal from, BigDecimal to) {
-        return ((root, query, criteriaBuilder) -> {
-            if (from == null || to == null) return null;
-            return criteriaBuilder.between(root.get("amount"), from, to);
-        });
-    }
-
-    public static Specification<Transaction> dateBetween(LocalDate from, LocalDate to) {
-        return ((root, query, criteriaBuilder) -> {
-            if (from == null || to == null) return null;
-            LocalDateTime startOfDay = from.atStartOfDay();
-            LocalDateTime endOfDay = to.atTime(23, 59, 59);
-            return criteriaBuilder.between(root.get("transactionDate"), startOfDay, endOfDay);
-        });
-    }
-    public static Specification<Transaction> forUserId(Integer userId) {
-        return (root, query, criteriaBuilder) -> {
-            if (userId == null) return null;
-            return criteriaBuilder.equal(root.get("user").get("id"), userId);
+        return (root, query, cb) -> {
+            if (from != null && to != null) return cb.between(root.get("amount"), from, to);
+            if (from != null) return cb.greaterThanOrEqualTo(root.get("amount"), from);
+            if (to != null) return cb.lessThanOrEqualTo(root.get("amount"), to);
+            return null;
         };
     }
 
+    public static Specification<Transaction> dateBetween(LocalDate from, LocalDate to) {
+        return (root, query, cb) -> {
+            if (from != null && to != null) return cb.and(
+                    cb.greaterThanOrEqualTo(root.get("transactionDate"), from.atStartOfDay()),
+                    cb.lessThan(root.get("transactionDate"), to.plusDays(1).atStartOfDay()));
+            if (from != null) return cb.greaterThanOrEqualTo(root.get("transactionDate"), from.atStartOfDay());
+            if (to != null) return cb.lessThan(root.get("transactionDate"), to.plusDays(1).atStartOfDay());
+            return null;
+        };
+    }
+
+    public static Specification<Transaction> forUserId(Integer userId) {
+        return (root, query, cb) -> userId == null ? null : cb.or(
+                cb.equal(root.get("sender").get("user").get("id"), userId),
+                cb.equal(root.get("recipient").get("user").get("id"), userId));
+    }
 }

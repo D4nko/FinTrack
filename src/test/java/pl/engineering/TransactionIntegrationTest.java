@@ -1,0 +1,132 @@
+package pl.engineering;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import pl.engineering.exeptions.InsufficientBalanceException;
+import pl.engineering.repository.TransactionRepository;
+import pl.engineering.service.TransactionService;
+
+import java.math.BigDecimal;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:fintrack-tests;DB_CLOSE_ON_EXIT=FALSE")
+@ActiveProfiles("demo")
+@AutoConfigureMockMvc
+class TransactionIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired TransactionService service;
+    @Autowired TransactionRepository transactions;
+    @Autowired JdbcTemplate jdbc;
+
+    @BeforeEach
+    void resetDemoData() {
+        transactions.deleteAll();
+        jdbc.update("update account set balance = 100.00 where account_number = 'DEMO-001'");
+        jdbc.update("update account set balance = 20.00 where account_number = 'DEMO-002'");
+    }
+
+    @Test
+    void createsTransferAndExposesBalanceAndHistory() throws Exception {
+        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+                        .content(body("DEMO-002", "30.00")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.senderAccountNumber").value("DEMO-001"))
+                .andExpect(jsonPath("$.amount").value(30));
+        mvc.perform(get("/api/v1/accounts/DEMO-001"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(70));
+        mvc.perform(get("/api/v1/accounts/DEMO-002"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(50));
+        int recipientUserId = jdbc.queryForObject(
+                "select user_id from account where account_number = 'DEMO-002'", Integer.class);
+        mvc.perform(get("/api/v1/transactions/history").param("userId", String.valueOf(recipientUserId))
+                        .param("minAmount", "30"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/transactions/history").param("minAmount", "31"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/users/transactions"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void rejectsInvalidTransfersWithoutChangingData() throws Exception {
+        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+                .content(body("DEMO-002", "101"))).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+                .content(body("DEMO-002", "1.001"))).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+                .content(body("DEMO-001", "10"))).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+                .content(body("MISSING", "10"))).andExpect(status().isNotFound());
+        assertUnchanged();
+    }
+
+    @Test
+    void rollsBackWhenDatabaseRejectsHistoryInsert() {
+        jdbc.execute("alter table \"transaction\" add constraint reject_test_amount check (amount <> 13.00)");
+        try {
+            assertThatThrownBy(() -> service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("13.00")))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertUnchanged();
+        } finally {
+            jdbc.execute("alter table \"transaction\" drop constraint reject_test_amount");
+        }
+    }
+
+    @Test
+    void concurrentTransfersCannotSpendSameBalanceTwice() throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<Boolean> transfer = () -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
+                try {
+                    service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("80.00"));
+                    return true;
+                } catch (InsufficientBalanceException expected) {
+                    return false;
+                }
+            };
+            var first = pool.submit(transfer);
+            var second = pool.submit(transfer);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(first.get(10, TimeUnit.SECONDS)).isNotEqualTo(second.get(10, TimeUnit.SECONDS));
+            assertThat(balance("DEMO-001")).isEqualByComparingTo("20.00");
+            assertThat(balance("DEMO-002")).isEqualByComparingTo("100.00");
+            assertThat(transactions.count()).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private void assertUnchanged() {
+        assertThat(balance("DEMO-001")).isEqualByComparingTo("100.00");
+        assertThat(balance("DEMO-002")).isEqualByComparingTo("20.00");
+        assertThat(transactions.count()).isZero();
+    }
+
+    private BigDecimal balance(String number) {
+        return jdbc.queryForObject("select balance from account where account_number = ?", BigDecimal.class, number);
+    }
+
+    private String body(String recipient, String amount) {
+        return """
+                {"senderAccountNumber":"DEMO-001","recipientAccountNumber":"%s","amount":%s}
+                """.formatted(recipient, amount);
+    }
+}

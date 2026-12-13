@@ -22,10 +22,10 @@ public class Account {
     @Column(nullable = false, unique = true)
     private String accountNumber;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal balance;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
@@ -44,6 +44,7 @@ public class Account {
     }
 
 
-    public Account(String pl25109024028938237414992113, BigDecimal bigDecimal, User user1) {
+    public Account(String accountNumber, BigDecimal balance, User user) {
+        this(accountNumber, balance, user, null, null);
     }
 }
