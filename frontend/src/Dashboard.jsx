@@ -1,0 +1,166 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { api, errorMessage, transferAmount, formatPln as money } from './api.js'
+import Brand from './Brand.jsx'
+
+const date = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'short', timeStyle: 'short' })
+const time = value => date.format(new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : value + 'Z'))
+
+export default function Dashboard({ session, onLogout }) {
+  const { token, email, expiresAt } = session
+  const [accounts, setAccounts] = useState([])
+  const [history, setHistory] = useState([])
+  const [ledger, setLedger] = useState([])
+  const [account, setAccount] = useState('')
+  const [recipient, setRecipient] = useState('')
+  const [amount, setAmount] = useState('')
+  const [message, setMessage] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [sending, setSending] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const attempt = useRef(null)
+  const inFlight = useRef(false)
+
+  const fail = useCallback(error => {
+    if (error.name === 'AbortError') return
+    if (error.status === 401) {
+      onLogout('Sesja wygasła. Zaloguj się ponownie.')
+      return
+    }
+    setMessage({ error: true, text: errorMessage(error) })
+  }, [onLogout])
+
+  useEffect(() => {
+    const timeout = setTimeout(() => onLogout('Sesja wygasła. Zaloguj się ponownie.'), Math.max(0, expiresAt - Date.now()))
+    return () => clearTimeout(timeout)
+  }, [expiresAt, onLogout])
+
+  useEffect(() => {
+    const control = new AbortController()
+    setLoading(true)
+    const options = { token, signal: control.signal }
+    Promise.all([api('/accounts?size=50&sort=id', options), api('/transactions/history?size=20', options)])
+      .then(([own, transfers]) => {
+        setAccounts(own.content)
+        setHistory(transfers.content)
+        setAccount(previous => own.content.some(item => item.accountNumber === previous) ? previous : own.content[0]?.accountNumber ?? '')
+      })
+      .catch(fail)
+      .finally(() => { if (!control.signal.aborted) setLoading(false) })
+    return () => control.abort()
+  }, [token, revision, fail])
+
+  useEffect(() => {
+    const control = new AbortController()
+    setLedger([])
+    if (account) {
+      api('/accounts/' + encodeURIComponent(account) + '/ledger?size=20', { token, signal: control.signal })
+        .then(page => setLedger(page.content)).catch(fail)
+    }
+    return () => control.abort()
+  }, [account, token, revision, fail])
+
+  async function createAccount() {
+    setCreating(true)
+    setMessage(null)
+    try {
+      await api('/accounts', { method: 'POST', body: {}, token })
+      setMessage({ text: 'Utworzono konto z saldem 0,00 zł.' })
+      setRevision(value => value + 1)
+    } catch (error) {
+      fail(error)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function sendTransfer(event) {
+    event.preventDefault()
+    if (inFlight.current) return
+    const normalized = transferAmount(amount)
+    if (!normalized || !recipient.trim() || !account) {
+      setMessage({ error: true, text: 'Podaj konto odbiorcy i dodatnią kwotę z dokładnością do grosza.' })
+      return
+    }
+    const body = { senderAccountNumber: account, recipientAccountNumber: recipient.trim(), amount: normalized }
+    const fingerprint = JSON.stringify(body)
+    if (attempt.current?.fingerprint !== fingerprint) {
+      attempt.current = { fingerprint, key: crypto.randomUUID() }
+    }
+    inFlight.current = true
+    setSending(true)
+    setMessage(null)
+    try {
+      const transfer = await api('/transactions', { method: 'POST', body, token, key: attempt.current.key })
+      attempt.current = null
+      setMessage({ text: 'Przelew nr ' + transfer.id + ' został zapisany.' })
+      setRecipient('')
+      setAmount('')
+      setRevision(value => value + 1)
+    } catch (error) {
+      // If the result is uncertain, unchanged input reuses the same idempotency key.
+      fail(error)
+    } finally {
+      inFlight.current = false
+      setSending(false)
+    }
+  }
+
+  const selected = accounts.find(item => item.accountNumber === account)
+  return <>
+    <header className="app-header">
+      <Brand />
+      <div className="session"><span>{email}</span><button className="secondary" onClick={() => onLogout()}>Wyloguj</button></div>
+    </header>
+    <main className="shell">
+      <section className="welcome">
+        <p className="eyebrow">Symulacja bankowa</p><h1>Panel finansowy</h1>
+        <p>Sprawdź salda swoich kont i prześledź zapis każdej operacji.</p>
+      </section>
+      {message && <p className={message.error ? 'notice error' : 'notice'} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+      <div className="dashboard-grid">
+        <section className="panel" aria-labelledby="accounts-title">
+          <div className="section-title"><h2 id="accounts-title">Moje konta</h2>
+            <button type="button" className="secondary" onClick={createAccount} disabled={creating}>Utwórz konto</button></div>
+          {loading && accounts.length === 0 && <p className="muted" role="status">Ładowanie kont…</p>}
+          {!loading && accounts.length === 0 && <p className="muted">Nie masz jeszcze konta. Utwórz je, aby rozpocząć.</p>}
+          {selected && <div className="balance-card" aria-label="Saldo dostępne">
+            <p>Saldo dostępne</p><strong>{money(selected.balance)}</strong><span>{selected.accountNumber}</span>
+          </div>}
+          {accounts.length > 1 && <label>Wyświetlane konto<select value={account} onChange={event => setAccount(event.target.value)}>
+            {accounts.map(item => <option key={item.id} value={item.accountNumber}>{item.accountNumber}</option>)}
+          </select></label>}
+        </section>
+
+        <section className="panel" aria-labelledby="transfer-title">
+          <div className="section-title"><h2 id="transfer-title">Nowy przelew</h2><span className="badge">PLN</span></div>
+          <form onSubmit={sendTransfer}>
+            <label>Konto nadawcy<input value={account} readOnly placeholder="Najpierw utwórz konto" /></label>
+            <div className="form-grid">
+              <label>Konto odbiorcy<input value={recipient} onChange={event => setRecipient(event.target.value)} maxLength="255" required /></label>
+              <label>Kwota (PLN)<input value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" placeholder="0,00" required /></label>
+            </div>
+            <button type="submit" className="primary" disabled={!selected || sending}>{sending ? 'Wysyłanie…' : 'Wykonaj przelew'}</button>
+          </form>
+        </section>
+      </div>
+
+      <section className="panel list-panel" aria-labelledby="history-title">
+        <div className="section-title"><h2 id="history-title">Historia przelewów</h2><span className="muted">Ostatnie 20</span></div>
+        {history.length === 0 ? <p className="muted">Brak przelewów do wyświetlenia.</p> :
+          <div className="table-scroll"><table><thead><tr><th>Numer</th><th>Nadawca</th><th>Odbiorca</th><th>Data</th><th>Kwota</th></tr></thead>
+          <tbody>{history.map(row => <tr key={row.id}><td>#{row.id}</td><td>{row.senderAccountNumber}</td><td>{row.recipientAccountNumber}</td>
+            <td>{time(row.transactionDate)}</td><td>{money(row.amount)}</td></tr>)}</tbody></table></div>}
+      </section>
+
+      <section className="panel list-panel" aria-labelledby="ledger-title">
+        <div className="section-title"><h2 id="ledger-title">Dziennik księgowy</h2><span className="muted">{account || 'Brak konta'}</span></div>
+        {ledger.length === 0 ? <p className="muted">Brak wpisów na wybranym koncie.</p> :
+          <div className="table-scroll"><table><thead><tr><th>Operacja</th><th>Przelew</th><th>Data</th><th>Kwota</th></tr></thead>
+          <tbody>{ledger.map(row => <tr key={row.id}><td><span className={'badge ' + (row.direction === 'DEBIT' ? 'debit' : '')}>
+            {row.direction === 'DEBIT' ? 'Obciążenie' : 'Uznanie'}</span></td><td>#{row.transferId}</td>
+            <td>{time(row.transactionDate)}</td><td>{money(row.amount)}</td></tr>)}</tbody></table></div>}
+      </section>
+    </main>
+  </>
+}

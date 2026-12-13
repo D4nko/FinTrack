@@ -2,6 +2,8 @@
 
 Uruchom profil `demo`, zaimportuj kolekcję z katalogu `postman/` i otwórz jej wyniki. Każdy pełny przebieg zacznij na świeżej bazie demonstracyjnej. Testowy launcher z README uruchamia w tym celu nową bazę PostgreSQL.
 
+Najprościej zacząć w React: zaloguj się jako demo nadawca, wykonaj przelew 250 na `DEMO-002`, pokaż saldo i obciążenie, a potem przełącz się na odbiorcę, aby pokazać uznanie. Kolekcję Postmana uruchom osobno na nowej bazie, żeby zachować jej salda początkowe.
+
 | Scenariusz | Oczekiwany wynik |
 | --- | --- |
 | Przelew 250 z DEMO-001 na DEMO-002 | HTTP 201, salda 750 i 450, jeden przelew w historii |

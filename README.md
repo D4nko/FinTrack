@@ -91,6 +91,27 @@ Zaimportuj `postman/FinTrack-demo.postman_collection.json` do Postmana i uruchom
 kolekcję od początku na nowej bazie demonstracyjnej (np. po ponownym uruchomieniu testowego launchera). Sprawdza ona salda,
 utworzenie przelewu, jego ponowienie, konflikt klucza i historię.
 
+Kolekcję v2.1 możesz również sprawdzić lokalnie przez Newman:
+`npx --yes newman@6.2.3 run postman/FinTrack-demo.postman_collection.json`.
+
+## Frontend React
+
+Po uruchomieniu backendu na porcie 8080 otwórz drugi terminal:
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+Wejdź na `http://127.0.0.1:5173`. Vite przekazuje `/api` do lokalnego Spring Boota.
+Dla innego portu backendu ustaw `FINTRACK_API_ORIGIN`, np. `http://127.0.0.1:8081`.
+Frontend przechowuje token tylko w pamięci, więc odświeżenie strony wymaga
+ponownego zalogowania. W profilu `demo` przyciski na ekranie logowania uzupełniają
+dane testowe. Profil produkcyjny nie jest tu wdrażany.
+
+`npm test` testuje format kwot, `npm run build` tworzy build w `frontend/dist`.
+Test przeglądarkowy: uruchom świeżą bazę demo, wykonaj `npm run build`,
+`npx playwright install chromium` i `npm run e2e`.
+
 ## Materiały do pracy inżynierskiej
 
 - [Architektura i decyzje](docs/implementation.md)

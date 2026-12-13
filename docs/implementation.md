@@ -20,6 +20,18 @@ erDiagram
 
 W schemacie SQL encja TRANSFER to tabela `transfers`. Każdy zapisany przelew ma dokładnie jeden wpis DEBIT i jeden CREDIT, tworzone w serwisowym przebiegu operacji. Ograniczenie unikalności w bazie pilnuje, by dany kierunek nie wystąpił w przelewie dwa razy. Kwoty zapisujemy jako `NUMERIC(19,2)` i liczymy przez `BigDecimal`. Ułamki mniejsze niż grosz są odrzucane, a nie zaokrąglane.
 
+## Panel React
+
+Panel jest oddzielną aplikacją React uruchamianą lokalnie przez Vite. Przekazuje
+`/api/v1` przez lokalne proxy do Spring Boota. Umożliwia logowanie, rejestrację,
+tworzenie i wybór konta, wysłanie przelewu, odczyt historii oraz dziennika.
+JWT pozostaje w pamięci karty. Po odświeżeniu trzeba się ponownie zalogować.
+Klient nie wylicza sald: pokazuje dane z serwera, zachowując tekstową precyzję
+kwot z odpowiedzi JSON. Po niepewnym wyniku ponawia to samo żądanie z tym samym
+kluczem, dopóki użytkownik nie zmieni danych w formularzu.
+
+Poza aktualnym zakresem jest uruchamianie w Dockerze.
+
 ## Przebieg przelewu
 
 1. Zweryfikuj kwotę i własność konta nadawcy, znajdź identyfikator odbiorcy.
