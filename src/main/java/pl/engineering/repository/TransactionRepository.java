@@ -8,4 +8,6 @@ import java.util.Optional;
 
 public interface TransactionRepository extends JpaRepository<Transaction, Integer>, JpaSpecificationExecutor<Transaction> {
     Optional<Transaction> findBySender_IdAndIdempotencyKeyHash(int senderId, String idempotencyKeyHash);
+
+    long countByUser_Email(String email);
 }

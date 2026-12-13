@@ -15,5 +15,4 @@ public class TransactionsRequest {
     private LocalDate fromDate;
     private LocalDate toDate;
 
-    private Integer userId;
 }

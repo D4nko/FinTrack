@@ -9,6 +9,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import pl.engineering.exeptions.InsufficientBalanceException;
 import pl.engineering.repository.TransactionRepository;
 import pl.engineering.service.TransactionService;
@@ -26,6 +30,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("demo")
 @AutoConfigureMockMvc
 class TransactionIntegrationTest {
+    private static final String SENDER = "sender@fintrack.test";
+    private static final String RECIPIENT = "recipient@fintrack.test";
+    private static final String DEMO_PASSWORD = "FinTrackDemo123!";
     @Autowired MockMvc mvc;
     @Autowired TransactionService service;
     @Autowired TransactionRepository transactions;
@@ -40,35 +47,33 @@ class TransactionIntegrationTest {
 
     @Test
     void createsTransferAndExposesBalanceAndHistory() throws Exception {
-        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(transferRequest().contentType(MediaType.APPLICATION_JSON)
                         .content(body("DEMO-002", "30.00")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.senderAccountNumber").value("DEMO-001"))
                 .andExpect(jsonPath("$.amount").value(30));
-        mvc.perform(get("/api/v1/accounts/DEMO-001"))
+        mvc.perform(get("/api/v1/accounts/DEMO-001").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(70));
-        mvc.perform(get("/api/v1/accounts/DEMO-002"))
+        mvc.perform(get("/api/v1/accounts/DEMO-002").header("Authorization", auth(RECIPIENT, DEMO_PASSWORD)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(50));
-        int recipientUserId = jdbc.queryForObject(
-                "select user_id from account where account_number = 'DEMO-002'", Integer.class);
-        mvc.perform(get("/api/v1/transactions/history").param("userId", String.valueOf(recipientUserId))
+        mvc.perform(get("/api/v1/transactions/history").header("Authorization", auth(RECIPIENT, DEMO_PASSWORD))
                         .param("minAmount", "30"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
-        mvc.perform(get("/api/v1/transactions/history").param("minAmount", "31"))
+        mvc.perform(get("/api/v1/transactions/history").header("Authorization", auth(SENDER, DEMO_PASSWORD)).param("minAmount", "31"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
-        mvc.perform(get("/api/v1/users/transactions"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get("/api/v1/users/transactions").header("Authorization", auth(SENDER, DEMO_PASSWORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.transactionCount").value(1));
     }
 
     @Test
     void rejectsInvalidTransfersWithoutChangingData() throws Exception {
-        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(transferRequest().contentType(MediaType.APPLICATION_JSON)
                 .content(body("DEMO-002", "101"))).andExpect(status().isConflict());
-        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(transferRequest().contentType(MediaType.APPLICATION_JSON)
                 .content(body("DEMO-002", "1.001"))).andExpect(status().isBadRequest());
-        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(transferRequest().contentType(MediaType.APPLICATION_JSON)
                 .content(body("DEMO-001", "10"))).andExpect(status().isBadRequest());
-        mvc.perform(post("/api/v1/transactions").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(transferRequest().contentType(MediaType.APPLICATION_JSON)
                 .content(body("MISSING", "10"))).andExpect(status().isNotFound());
         assertUnchanged();
     }
@@ -77,7 +82,7 @@ class TransactionIntegrationTest {
     void rollsBackWhenDatabaseRejectsHistoryInsert() {
         jdbc.execute("alter table \"transaction\" add constraint reject_test_amount check (amount <> 13.00)");
         try {
-            assertThatThrownBy(() -> service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("13.00")))
+            assertThatThrownBy(() -> service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("13.00"), null, SENDER))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             assertUnchanged();
         } finally {
@@ -95,7 +100,7 @@ class TransactionIntegrationTest {
                 ready.countDown();
                 if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
                 try {
-                    service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("80.00"));
+                    service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("80.00"), null, SENDER);
                     return true;
                 } catch (InsufficientBalanceException expected) {
                     return false;
@@ -116,12 +121,12 @@ class TransactionIntegrationTest {
 
     @Test
     void retriesReturnOriginalTransferEvenWhenRemainingBalanceIsTooLow() throws Exception {
-        var request = post("/api/v1/transactions").header("Idempotency-Key", "order-1")
+        var request = transferRequest().header("Idempotency-Key", "order-1")
                 .contentType(MediaType.APPLICATION_JSON).content(body("DEMO-002", "80.00"));
         mvc.perform(request).andExpect(status().isCreated());
         int originalId = transactions.findAll().get(0).getId();
         mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(originalId));
-        mvc.perform(post("/api/v1/transactions").header("Idempotency-Key", "order-1")
+        mvc.perform(transferRequest().header("Idempotency-Key", "order-1")
                 .contentType(MediaType.APPLICATION_JSON).content(body("DEMO-002", "70.00")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Idempotency-Key already used for a different transfer"));
@@ -139,7 +144,7 @@ class TransactionIntegrationTest {
             java.util.concurrent.Callable<TransactionService.TransferResult> transfer = () -> {
                 ready.countDown();
                 if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("30"), "shared-key");
+                return service.transferFunds("DEMO-001", "DEMO-002", new BigDecimal("30"), "shared-key", SENDER);
             };
             var first = pool.submit(transfer);
             var second = pool.submit(transfer);
@@ -159,7 +164,7 @@ class TransactionIntegrationTest {
 
     @Test
     void invalidIdempotencyKeyDoesNotCreateTransfer() throws Exception {
-        mvc.perform(post("/api/v1/transactions").header("Idempotency-Key", "not a valid key")
+        mvc.perform(transferRequest().header("Idempotency-Key", "not a valid key")
                 .contentType(MediaType.APPLICATION_JSON).content(body("DEMO-002", "10")))
                 .andExpect(status().isBadRequest());
         assertUnchanged();
@@ -173,6 +178,15 @@ class TransactionIntegrationTest {
 
     private BigDecimal balance(String number) {
         return jdbc.queryForObject("select balance from account where account_number = ?", BigDecimal.class, number);
+    }
+
+    private static MockHttpServletRequestBuilder transferRequest() {
+        return post("/api/v1/transactions").header("Authorization", auth(SENDER, DEMO_PASSWORD));
+    }
+
+    private static String auth(String email, String password) {
+        return "Basic " + Base64.getEncoder().encodeToString((email + ":" + password)
+                .getBytes(StandardCharsets.UTF_8));
     }
 
     private String body(String recipient, String amount) {

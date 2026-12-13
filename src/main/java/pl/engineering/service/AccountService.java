@@ -1,20 +1,40 @@
 package pl.engineering.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.engineering.dto.AccountDto;
 import pl.engineering.exeptions.AccountNotFoundExeption;
+import pl.engineering.model.Account;
 import pl.engineering.repository.AccountRepository;
+import pl.engineering.repository.UserRepository;
+
+import java.math.BigDecimal;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class AccountService {
     private final AccountRepository accountRepository;
+    private final UserRepository users;
+
+    @Transactional
+    public AccountDto createAccount(String email) {
+        var user = users.findByEmail(email).orElseThrow();
+        return AccountDto.from(accountRepository.save(new Account(
+                "FT-" + UUID.randomUUID(), new BigDecimal("0.00"), user)));
+    }
 
     @Transactional(readOnly = true)
-    public AccountDto getAccount(String accountNumber) {
-        return accountRepository.findByAccountNumber(accountNumber)
+    public Page<AccountDto> getAccounts(String email, Pageable pageable) {
+        return accountRepository.findAllByUser_Email(email, pageable).map(AccountDto::from);
+    }
+
+    @Transactional(readOnly = true)
+    public AccountDto getAccount(String accountNumber, String email) {
+        return accountRepository.findByAccountNumberAndUser_Email(accountNumber, email)
                 .map(AccountDto::from)
                 .orElseThrow(() -> new AccountNotFoundExeption("Account not found"));
     }

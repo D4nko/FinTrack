@@ -27,9 +27,9 @@ public class TransactionSpecification {
         };
     }
 
-    public static Specification<Transaction> forUserId(Integer userId) {
-        return (root, query, cb) -> userId == null ? null : cb.or(
-                cb.equal(root.get("sender").get("user").get("id"), userId),
-                cb.equal(root.get("recipient").get("user").get("id"), userId));
+    public static Specification<Transaction> forUserEmail(String email) {
+        return (root, query, cb) -> cb.or(
+                cb.equal(root.get("sender").get("user").get("email"), email),
+                cb.equal(root.get("recipient").get("user").get("email"), email));
     }
 }

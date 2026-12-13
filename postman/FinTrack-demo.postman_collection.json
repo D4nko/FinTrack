@@ -4,6 +4,7 @@
     "description": "Run in order on a newly started demo profile (in-memory H2).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {"type":"basic","basic":[{"key":"username","value":"sender@fintrack.test","type":"string"},{"key":"password","value":"{{demoPassword}}","type":"string"}]},
   "variable": [
     {
       "key": "baseUrl",
@@ -16,7 +17,8 @@
     {
       "key": "transferId",
       "value": ""
-    }
+    },
+    {"key":"demoPassword","value":"FinTrackDemo123!"}
   ],
   "item": [
     {
@@ -40,6 +42,7 @@
     {
       "name": "Initial recipient balance",
       "request": {
+        "auth": {"type":"basic","basic":[{"key":"username","value":"recipient@fintrack.test","type":"string"},{"key":"password","value":"{{demoPassword}}","type":"string"}]},
         "method": "GET",
         "url": "{{baseUrl}}/api/v1/accounts/DEMO-002"
       },
@@ -217,6 +220,7 @@
     {
       "name": "Final recipient balance",
       "request": {
+        "auth": {"type":"basic","basic":[{"key":"username","value":"recipient@fintrack.test","type":"string"},{"key":"password","value":"{{demoPassword}}","type":"string"}]},
         "method": "GET",
         "url": "{{baseUrl}}/api/v1/accounts/DEMO-002"
       },

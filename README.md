@@ -10,11 +10,23 @@ Projekt pracy inżynierskiej: symulowane przelewy między kontami w Spring Boot.
 
 | Metoda | Ścieżka |
 | --- | --- |
+| POST | `/api/v1/auth/register` |
+| POST | `/api/v1/accounts` |
+| GET | `/api/v1/accounts` |
 | GET | `/api/v1/accounts/DEMO-001` |
 | POST | `/api/v1/transactions` |
 | GET | `/api/v1/transactions/history` |
 
-Przykładowy JSON do POST (nagłówek `Content-Type: application/json`):
+Demo ma dwa fikcyjne loginy (Basic Auth w zakładce Authorization w Postmanie):
+`sender@fintrack.test` i `recipient@fintrack.test`. Hasło obu to `FinTrackDemo123!`.
+Każdy widzi tylko swoje konta i przelewy, w których uczestniczy. Odczyt cudzego
+konta albo próba przelewu z niego zwraca 404. Sam endpoint rejestracji jest publiczny.
+
+Nowego użytkownika zarejestrujesz przez `POST /api/v1/auth/register` z polami
+`name`, `surname`, `email` i `password` (minimum 12 znaków). Następnie możesz
+utworzyć jego konto z saldem 0 przez `POST /api/v1/accounts` (JSON: `{}`).
+
+Przykładowy JSON do przelewu jako `sender@fintrack.test` (`Content-Type: application/json`):
 
 ```json
 {
@@ -46,5 +58,6 @@ utworzenie przelewu, jego ponowienie, konflikt klucza i historię.
 `mvn test` sprawdza poprawny przelew i historię, odrzucanie niepoprawnych żądań,
 wycofanie zmian przy błędzie zapisu historii oraz jednoczesne przelewy z tego samego konta.
 
-Demo używa fikcyjnych danych i nie ma uwierzytelniania. Nie nadaje się do
-udostępniania w sieci ani do prawdziwych rozliczeń.
+Demo używa fikcyjnych danych i jest dostępne wyłącznie lokalnie. HTTP Basic przez zwykły
+HTTP służy wyłącznie do lokalnego demo; w sieci wymagane jest TLS. Nie używaj
+wersji demonstracyjnej do prawdziwych rozliczeń.

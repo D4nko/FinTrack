@@ -11,7 +11,7 @@ import java.util.Set;
 
 @Getter
 @Setter
-@ToString(exclude = {"accounts", "transactions"})
+@ToString(exclude = {"accounts", "transactions", "passwordHash"})
 @NoArgsConstructor
 @Entity
 @Table(name = "users")
@@ -23,6 +23,12 @@ public class User {
     private String name;
     private String surname;
     private Integer age;
+
+    @Column(unique = true, length = 254)
+    private String email;
+
+    @Column(length = 60)
+    private String passwordHash;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Account> accounts = new HashSet<>();

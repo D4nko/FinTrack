@@ -12,17 +12,21 @@ import pl.engineering.dto.requset.CreateTransactionRequest;
 import pl.engineering.dto.requset.TransactionsRequest;
 import pl.engineering.service.TransactionService;
 
+import java.security.Principal;
+
+import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
+
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/transactions")
 public class TransactionController {
     private final TransactionService transactionService;
 
-    @PostMapping
+    @PostMapping(consumes = APPLICATION_JSON_VALUE)
     public ResponseEntity<TransactionDto> createTransaction(@RequestBody CreateTransactionRequest request,
-            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+            @RequestHeader(value = "Idempotency-Key", required = false) String key, Principal principal) {
         var result = transactionService.transferFunds(request.getSenderAccountNumber(),
-                request.getRecipientAccountNumber(), request.getAmount(), key);
+                request.getRecipientAccountNumber(), request.getAmount(), key, principal.getName());
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
                 .body(result.transaction());
     }
@@ -30,8 +34,8 @@ public class TransactionController {
     @GetMapping("/history")
     public Page<TransactionDto> getTransactionHistory(@ModelAttribute TransactionsRequest request,
             @PageableDefault(size = 10, sort = {"id"}, direction = org.springframework.data.domain.Sort.Direction.DESC)
-            Pageable pageable) {
+            Pageable pageable, Principal principal) {
         return transactionService.getTransactionHistory(request.getMinAmount(), request.getMaxAmount(),
-                request.getFromDate(), request.getToDate(), request.getUserId(), pageable);
+                request.getFromDate(), request.getToDate(), principal.getName(), pageable);
     }
 }

@@ -35,17 +35,9 @@ public class TransactionService {
     private final TransactionRepository transactionRepository;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public TransactionDto transferFunds(String senderNumber, String recipientNumber, BigDecimal amount) {
-        return executeTransfer(senderNumber, recipientNumber, amount, null).transaction();
-    }
-
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public TransferResult transferFunds(String senderNumber, String recipientNumber, BigDecimal amount, String key) {
-        return executeTransfer(senderNumber, recipientNumber, amount, hashKey(key));
-    }
-
-    private TransferResult executeTransfer(String senderNumber, String recipientNumber, BigDecimal amount,
-            String keyHash) {
+    public TransferResult transferFunds(String senderNumber, String recipientNumber, BigDecimal amount,
+            String key, String ownerEmail) {
+        String keyHash = hashKey(key);
         if (senderNumber == null || senderNumber.isBlank() || recipientNumber == null || recipientNumber.isBlank()) {
             throw new IllegalArgumentException("Both account numbers are required");
         }
@@ -59,7 +51,8 @@ public class TransactionService {
         }
 
         // Read only IDs before locking, so no stale balances enter the persistence context.
-        int senderId = accountId(senderNumber.strip());
+        int senderId = accountRepository.findOwnedAccountId(senderNumber.strip(), ownerEmail)
+                .orElseThrow(() -> new AccountNotFoundExeption("Sender account not found"));
         int recipientId = accountId(recipientNumber.strip());
         if (senderId == recipientId) {
             throw new IllegalArgumentException("Sender and recipient accounts must be different");
@@ -101,10 +94,10 @@ public class TransactionService {
 
     @Transactional(readOnly = true)
     public Page<TransactionDto> getTransactionHistory(BigDecimal amountFrom, BigDecimal amountTo,
-            LocalDate dateFrom, LocalDate dateTo, Integer userId, Pageable pageable) {
+            LocalDate dateFrom, LocalDate dateTo, String ownerEmail, Pageable pageable) {
         Specification<Transaction> spec = TransactionSpecification.amountBetween(amountFrom, amountTo)
                 .and(TransactionSpecification.dateBetween(dateFrom, dateTo))
-                .and(TransactionSpecification.forUserId(userId));
+                .and(TransactionSpecification.forUserEmail(ownerEmail));
         return transactionRepository.findAll(spec, pageable).map(TransactionService::toDto);
     }
 
