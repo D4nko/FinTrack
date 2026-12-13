@@ -1,0 +1,33 @@
+import { expect, test } from '@playwright/test'
+
+test('creates a USD account and confirms a quoted PLN to EUR transfer', async ({ page }, testInfo) => {
+  test.skip(process.env.FINTRACK_TEST_FX !== 'true', 'Needs an available NBP rate table in the demo database')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Demo nadawca' }).click()
+  await page.getByRole('button', { name: 'Zaloguj się', exact: true }).click()
+  await expect(page.getByLabel('Saldo dostępne')).toBeVisible()
+
+  await page.getByLabel('Waluta nowego konta').selectOption('USD')
+  await page.getByRole('button', { name: 'Utwórz konto' }).click()
+  await expect(page.getByRole('status')).toContainText('USD')
+  await expect(page.getByLabel('Saldo dostępne')).toContainText(/0,00\sUSD/)
+  await page.getByLabel('Wyświetlane konto').selectOption('DEMO-001')
+  await page.getByLabel('Konto odbiorcy').fill('DEMO-EUR')
+  await page.getByLabel('Kwota (PLN)').fill('100,00')
+  await page.getByRole('button', { name: 'Podgląd przelewu' }).click()
+  const preview = page.getByRole('region', { name: 'Podgląd przelewu' })
+  await expect(preview).toContainText('Kurs NBP')
+  await page.screenshot({path:testInfo.outputPath('fintrack-podglad-kursu.png'),fullPage:true,animations:'disabled'})
+  const credit = await preview.locator('strong').nth(1).innerText()
+  await page.getByRole('button', { name: 'Wykonaj przelew' }).click()
+  await expect(page.getByRole('status')).toContainText('został zapisany')
+  await expect(page.getByRole('region', { name: 'Historia przelewów' })).toContainText('EUR')
+
+  await page.getByRole('button', { name: 'Wyloguj' }).click()
+  await page.getByRole('button', { name: 'Demo odbiorca' }).click()
+  await page.getByRole('button', { name: 'Zaloguj się', exact: true }).click()
+  await page.getByLabel('Wyświetlane konto').selectOption('DEMO-EUR')
+  await expect(page.getByLabel('Saldo dostępne')).toContainText(credit)
+  await expect(page.getByRole('region', { name: 'Dziennik księgowy' })).toContainText('EUR')
+  await page.screenshot({path:testInfo.outputPath('fintrack-dziennik-eur.png'),fullPage:true,animations:'disabled'})
+})

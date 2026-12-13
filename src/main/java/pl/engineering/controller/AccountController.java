@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import pl.engineering.dto.AccountDto;
 import pl.engineering.dto.LedgerEntryDto;
+import pl.engineering.dto.requset.CreateAccountRequest;
 import pl.engineering.service.AccountService;
 
 import java.security.Principal;
@@ -23,8 +24,8 @@ public class AccountController {
 
     @PostMapping(consumes = APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    public AccountDto createAccount(Principal principal) {
-        return accountService.createAccount(principal.getName());
+    public AccountDto createAccount(Principal principal, @RequestBody(required = false) CreateAccountRequest request) {
+        return accountService.createAccount(principal.getName(), request == null ? null : request.currency());
     }
 
     @GetMapping

@@ -36,9 +36,14 @@ public class LedgerEntry {
     @Column(nullable = false, updatable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false, length = 3)
+    private AccountCurrency currency;
+
     LedgerEntry(Transaction transfer, Account account, Direction direction, BigDecimal amount) {
         this.transfer = transfer;
         this.account = account;
+        this.currency = account.getCurrency();
         this.direction = direction;
         this.amount = amount;
     }

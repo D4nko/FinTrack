@@ -14,5 +14,6 @@ public class CreateTransactionRequest {
     private String senderAccountNumber;
     private String recipientAccountNumber;
     private BigDecimal amount;
+    private String rateTableNumber;
 
 }

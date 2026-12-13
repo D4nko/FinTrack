@@ -2,7 +2,7 @@
 
 ## Cel i zakres
 
-FinTrack symuluje przelewy wewnętrzne między kontami w jednej umownej walucie (PLN). Backend udostępnia rejestrację, logowanie, tworzenie i odczyt własnych kont, przelewy, historię oraz dziennik obciążeń i uznań. Nie łączy się z bankiem. Środki demonstracyjne pochodzą z danych startowych profilu demo; konta otwarte przez użytkownika startują od zera.
+FinTrack symuluje przelewy wewnętrzne między kontami w walutach PLN, EUR i USD. Backend udostępnia rejestrację, logowanie, tworzenie i odczyt własnych kont, przelewy, historię oraz dziennik obciążeń i uznań. Nie łączy się z bankiem. Środki demonstracyjne pochodzą z danych startowych profilu demo; konta otwarte przez użytkownika startują od zera.
 
 ## Architektura
 
@@ -14,11 +14,12 @@ erDiagram
     USERS ||--o{ TRANSFER : initiates
     ACCOUNT ||--o{ TRANSFER : sends
     ACCOUNT ||--o{ TRANSFER : receives
+    NBP_RATE_TABLE o|--o{ TRANSFER : prices
     TRANSFER ||--o{ LEDGER_ENTRY : records
     ACCOUNT ||--o{ LEDGER_ENTRY : records
 ```
 
-W schemacie SQL encja TRANSFER to tabela `transfers`. Każdy zapisany przelew ma dokładnie jeden wpis DEBIT i jeden CREDIT, tworzone w serwisowym przebiegu operacji. Ograniczenie unikalności w bazie pilnuje, by dany kierunek nie wystąpił w przelewie dwa razy. Kwoty zapisujemy jako `NUMERIC(19,2)` i liczymy przez `BigDecimal`. Ułamki mniejsze niż grosz są odrzucane, a nie zaokrąglane.
+W schemacie SQL encja TRANSFER to tabela `transfers`. Każdy zapisany przelew ma dokładnie jeden wpis DEBIT i jeden CREDIT, tworzone w serwisowym przebiegu operacji. Ograniczenie unikalności w bazie pilnuje, by dany kierunek nie wystąpił w przelewie dwa razy. Kwoty zapisujemy jako `NUMERIC(19,2)` i liczymy przez `BigDecimal`. Kwoty wejściowe z ułamkami mniejszymi niż grosz są odrzucane. Przy przewalutowaniu zaokrągla się jedynie uznanie konta odbiorcy, do dwóch miejsc metodą HALF_EVEN.
 
 ## Panel React
 
@@ -44,10 +45,23 @@ Profil pozostaje lokalnym demo; nie jest to konfiguracja produkcyjna.
 4. Sprawdź saldo, obciąż nadawcę, uznaj odbiorcę, zapisz przelew i dwa wpisy dziennika w tej samej transakcji bazodanowej.
 5. Przy błędzie baza nie zatwierdza żadnej części operacji.
 
+## Kursy i księgowanie wielowalutowe
+
+Tabela A NBP dostarcza kurs PLN za jednostkę EUR i USD. PLN ma kurs bazowy 1.
+Kwotę uznania liczymy jako `kwota nadawcy × kurs waluty źródłowej ÷ kurs waluty docelowej`.
+Przelew EUR → USD nie tworzy pośredniego zapisu w PLN. Zapis przelewu zawiera
+obie kwoty i waluty, oba dokładne kursy bazowe, identyfikator tabeli i datę.
+Dziennik używa waluty i kwoty konkretnego konta (DEBIT albo CREDIT).
+
+Aktualizacja NBP działa obok przebiegu przelewu. Podgląd nie dokonuje zapisów,
+a podczas księgowania serwer potwierdza numer tabeli zatwierdzonej przez użytkownika.
+Odczyt zapisanego przelewu z klucza idempotencji poprzedza ponowną wycenę,
+więc aktualizacja kursu nie zmienia wcześniejszego wyniku.
+
 ## Profile i ograniczenia
 
-- `demo`: oddzielna baza PostgreSQL z dwoma fikcyjnymi kontami o początkowych saldach 1000 i 200.
+- `demo`: oddzielna baza PostgreSQL z dwoma kontami PLN o początkowych saldach 1000 i 200 oraz dwoma pustymi kontami odbiorcy w EUR i USD.
 - `postgres`: trwała baza PostgreSQL bez danych demo. Skrypt inicjalizacyjny nie kasuje danych. Kolejna wersja schematu powinna dostać osobną migrację.
 - Testy integracyjne uruchamiają izolowane bazy na natywnym PostgreSQL, bez Dockera.
-- Nie wykonano integracji z bankiem, przelewów wielowalutowych, doładowań ani anulowania. Dane startowe nie są wpisami DEBIT/CREDIT.
+- Nie wykonano integracji z bankiem, doładowań ani anulowania. Dane startowe nie są wpisami DEBIT/CREDIT.
 - Nie jest to system produkcyjny. Dostęp jest lokalny; wdrożenie sieciowe wymaga m.in. TLS, zarządzania sekretami i osobnych testów na docelowej bazie.

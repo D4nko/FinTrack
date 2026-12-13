@@ -56,6 +56,10 @@ form { display: grid; gap: .9rem; }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 1rem; }
 .panel { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 1.15rem; min-width: 0; }
 .section-title { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .55rem; margin-bottom: .9rem; }
+.account-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-bottom: .85rem; }
+.quote-box { display: grid; gap: .4rem; border: 1px solid var(--line); background: #f5f8f3; padding: .8rem; border-radius: 9px; }
+.quote-box p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
+.quote-box small { color: var(--muted); line-height: 1.5; }
 .balance-card { display: grid; gap: .38rem; background: var(--ink); color: #fff; border-radius: 12px; padding: 1rem 1.1rem; }
 .balance-card p { color: #dbece0; font-size: .8rem; }
 .balance-card strong { color: var(--yellow); font-size: clamp(1.55rem, 4vw, 2.45rem); letter-spacing: -.045em; overflow-wrap: anywhere; }

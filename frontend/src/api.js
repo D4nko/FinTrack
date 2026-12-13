@@ -25,16 +25,16 @@ export async function api(path, { method = 'GET', body, token, key, signal } = {
 export function parseApiJson(text) {
   // Retain original decimal text instead of displaying a rounded JavaScript double.
   return JSON.parse(text, (key, value, context) =>
-    (key === 'amount' || key === 'balance') && typeof value === 'number'
+    ['amount', 'balance', 'targetAmount', 'exchangeRate', 'sourcePlnRate', 'targetPlnRate'].includes(key) && typeof value === 'number'
       ? context?.source ?? (Math.abs(value) < 1e12 ? String(value) : null)
       : value
   )
 }
 
-export function formatPln(value) {
+export function formatMoney(value, currency = 'PLN') {
   const input = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(value))
   if (!input) return 'Kwota niedostępna'
-  return input[1].replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + ',' + (input[2] ?? '').padEnd(2, '0') + '\u00a0zł'
+  return input[1].replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + ',' + (input[2] ?? '').padEnd(2, '0') + '\u00a0' + (currency === 'PLN' ? 'zł' : currency)
 }
 
 export function transferAmount(value) {
@@ -48,6 +48,9 @@ export function transferAmount(value) {
 export function errorMessage(error) {
   if (error.status === 401) return 'Nieprawidłowy e-mail lub hasło, albo sesja wygasła.'
   const pl = {
+    'No recent NBP exchange rates are available': 'Nie ma aktualnej tabeli NBP. Spróbuj ponownie później.',
+    'The exchange rate changed; request a new quote': 'Kurs NBP się zmienił. Sprawdź podgląd ponownie.',
+    'Converted amount is outside the allowed range': 'Po przeliczeniu kwota jest za mała lub przekracza limit.',
     'Insufficient balance': 'Na koncie nie ma wystarczających środków.',
     'Sender account not found': 'Nie znaleziono Twojego konta nadawcy.',
     'Account not found': 'Nie znaleziono wskazanego konta.',

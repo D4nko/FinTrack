@@ -9,6 +9,7 @@ import pl.engineering.dto.AccountDto;
 import pl.engineering.dto.LedgerEntryDto;
 import pl.engineering.exeptions.AccountNotFoundExeption;
 import pl.engineering.model.Account;
+import pl.engineering.model.AccountCurrency;
 import pl.engineering.repository.AccountRepository;
 import pl.engineering.repository.LedgerEntryRepository;
 import pl.engineering.repository.UserRepository;
@@ -25,9 +26,14 @@ public class AccountService {
 
     @Transactional
     public AccountDto createAccount(String email) {
+        return createAccount(email, AccountCurrency.PLN);
+    }
+
+    @Transactional
+    public AccountDto createAccount(String email, AccountCurrency currency) {
         var user = users.findByEmail(email).orElseThrow();
         return AccountDto.from(accountRepository.save(new Account(
-                "FT-" + UUID.randomUUID(), new BigDecimal("0.00"), user)));
+                "FT-" + UUID.randomUUID(), new BigDecimal("0.00"), user, currency == null ? AccountCurrency.PLN : currency)));
     }
 
     @Transactional(readOnly = true)

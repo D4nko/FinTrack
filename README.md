@@ -40,6 +40,7 @@ Docker musi pobrać obrazy i zależności.
 | GET | `/api/v1/accounts` |
 | GET | `/api/v1/accounts/DEMO-001` |
 | GET | `/api/v1/accounts/DEMO-001/ledger` |
+| POST | `/api/v1/transactions/quote` |
 | POST | `/api/v1/transactions` |
 | GET | `/api/v1/transactions/history` |
 
@@ -54,7 +55,8 @@ Rejestracja i logowanie to jedyne publiczne endpointy API.
 
 Nowego użytkownika zarejestrujesz przez `POST /api/v1/auth/register` z polami
 `name`, `surname`, `email` i `password` (minimum 12 znaków). Następnie możesz
-utworzyć jego konto z saldem 0 przez `POST /api/v1/accounts` (JSON: `{}`).
+utworzyć jego konto z saldem 0 przez `POST /api/v1/accounts` (np. JSON: `{"currency":"USD"}`).
+Dostępne waluty to PLN, EUR i USD. Bez pola `currency` nowe konto ma walutę PLN.
 
 Przykładowy JSON do przelewu jako `sender@fintrack.test` (`Content-Type: application/json`):
 
@@ -69,6 +71,25 @@ Przykładowy JSON do przelewu jako `sender@fintrack.test` (`Content-Type: applic
 Po przelewie 250 początkowe salda 1000 i 200 zmienią się na 750 i 450.
 Dziennik pokaże zapis `DEBIT` u nadawcy i `CREDIT` u odbiorcy, oba po 250 i z tym samym ID przelewu.
 Nieprawidłowa kwota lub to samo konto: 400. Brak konta: 404. Brak środków: 409.
+
+## Przewalutowanie i kursy NBP
+
+W profilu demo `DEMO-001` to konto nadawcy w PLN; odbiorca ma m.in.
+`DEMO-EUR` w EUR i `DEMO-USD` w USD. W React wybierz **Podgląd przelewu**,
+aby zobaczyć kwotę uznania, numer tabeli i datę kursu. Następnie zatwierdź.
+Między kontami w tej samej walucie kurs nie jest potrzebny.
+
+W API wywołaj `POST /api/v1/transactions/quote` z numerami kont i kwotą.
+Przy przelewie między różnymi walutami przekaż zwrócone `rateTableNumber`
+w `POST /api/v1/transactions`. Jeżeli od podglądu zapisano nowszy kurs, API
+zwróci 409 i poprosi o nowy podgląd. Ponowienie już wykonanego żądania
+z tym samym kluczem zwraca oryginalny przelew i kurs.
+
+Backend pobiera obie waluty z jednej [tabeli A NBP](https://api.nbp.pl/),
+zapisuje tabelę w PostgreSQL i odświeża ją co godzinę. Nie odpytuje NBP
+w trakcie księgowania. W razie problemu może użyć ostatniej tabeli nie starszej
+niż 7 dni; bez niej podgląd walutowy zwraca 503. Kurs jest średnim kursem
+referencyjnym, nie ofertą banku. Symulator nie nalicza prowizji.
 
 ## Ponawianie żądania przelewu
 
@@ -100,7 +121,9 @@ domyślnego użytkownika `fintrack` lub adres bazy. Nie zapisuj hasła w repozyt
 Profil `postgres` używa bazy `fintrack` bez danych przykładowych, a profil
 `demo` używa `fintrack_demo`. Z terminala uruchom np.
 `mvn spring-boot:run "-Dspring-boot.run.profiles=demo"`. Schemat tworzy
-`src/main/resources/db/postgres-schema.sql`; Hibernate go weryfikuje.
+`src/main/resources/db/postgres-schema.sql`; skrypt `postgres-fx.sql` dopisuje
+pola walutowe bez usuwania danych. Dotychczasowe konta i wpisy zachowują kwoty w PLN.
+Hibernate weryfikuje wynikowy schemat.
 
 Jeśli chcesz tylko obejrzeć demo lub uruchomić Postmana, możesz uruchomić
 tymczasowy lokalny PostgreSQL z testowym launcherem, bez instalowania serwera:
@@ -114,6 +137,9 @@ mvn test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClas
 Zaimportuj `postman/FinTrack-demo.postman_collection.json` do Postmana i uruchom
 kolekcję od początku na nowej bazie demonstracyjnej (np. po ponownym uruchomieniu testowego launchera). Sprawdza ona salda,
 utworzenie przelewu, jego ponowienie, konflikt klucza i historię.
+
+Kolekcja `postman/FinTrack-waluty.postman_collection.json` sprawdza podgląd,
+przelew PLN → EUR i ponowienie z tym samym kluczem. Wymaga dostępnej tabeli NBP.
 
 Kolekcję v2.1 możesz również sprawdzić lokalnie przez Newman:
 `npx --yes newman@6.2.3 run postman/FinTrack-demo.postman_collection.json`.
@@ -134,7 +160,8 @@ dane testowe. Profil produkcyjny nie jest tu wdrażany.
 
 `npm test` testuje format kwot, `npm run build` tworzy build w `frontend/dist`.
 Test przeglądarkowy: uruchom świeżą bazę demo, wykonaj `npm run build`,
-`npx playwright install chromium` i `npm run e2e`.
+`npx playwright install chromium` i `npm run e2e`. Ustaw `FINTRACK_TEST_FX=true`,
+aby dołączyć scenariusz walutowy. Wymaga on wczytanej tabeli NBP.
 
 ## Materiały do pracy inżynierskiej
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { api, errorMessage, transferAmount, formatPln as money } from './api.js'
+import { api, errorMessage, transferAmount, formatMoney as money } from './api.js'
 import Brand from './Brand.jsx'
 
 const date = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'short', timeStyle: 'short' })
@@ -8,6 +8,8 @@ const time = value => date.format(new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? v
 export default function Dashboard({ session, onLogout }) {
   const { token, email, expiresAt } = session
   const [accounts, setAccounts] = useState([])
+  const [newCurrency, setNewCurrency] = useState('PLN')
+  const [preview, setPreview] = useState(null)
   const [history, setHistory] = useState([])
   const [ledger, setLedger] = useState([])
   const [account, setAccount] = useState('')
@@ -43,7 +45,7 @@ export default function Dashboard({ session, onLogout }) {
       .then(([own, transfers]) => {
         setAccounts(own.content)
         setHistory(transfers.content)
-        setAccount(previous => own.content.some(item => item.accountNumber === previous) ? previous : own.content[0]?.accountNumber ?? '')
+        setAccount(previous => own.content.some(item => item.accountNumber === previous) ? previous : own.content.find(item => item.currency === 'PLN')?.accountNumber ?? own.content[0]?.accountNumber ?? '')
       })
       .catch(fail)
       .finally(() => { if (!control.signal.aborted) setLoading(false) })
@@ -64,8 +66,10 @@ export default function Dashboard({ session, onLogout }) {
     setCreating(true)
     setMessage(null)
     try {
-      await api('/accounts', { method: 'POST', body: {}, token })
-      setMessage({ text: 'Utworzono konto z saldem 0,00 zł.' })
+      const created = await api('/accounts', { method: 'POST', body: { currency: newCurrency }, token })
+      setAccount(created.accountNumber)
+      setPreview(null)
+      setMessage({ text: 'Utworzono konto ' + created.currency + ' z saldem ' + money(created.balance, created.currency) + '.' })
       setRevision(value => value + 1)
     } catch (error) {
       fail(error)
@@ -82,23 +86,30 @@ export default function Dashboard({ session, onLogout }) {
       setMessage({ error: true, text: 'Podaj konto odbiorcy i dodatnią kwotę z dokładnością do grosza.' })
       return
     }
-    const body = { senderAccountNumber: account, recipientAccountNumber: recipient.trim(), amount: normalized }
-    const fingerprint = JSON.stringify(body)
-    if (attempt.current?.fingerprint !== fingerprint) {
-      attempt.current = { fingerprint, key: crypto.randomUUID() }
-    }
+    const input = { senderAccountNumber: account, recipientAccountNumber: recipient.trim(), amount: normalized }
     inFlight.current = true
     setSending(true)
     setMessage(null)
     try {
+      if (!preview) {
+        setPreview(await api('/transactions/quote', { method: 'POST', body: input, token }))
+        return
+      }
+      const body = { ...input, rateTableNumber: preview.rateTableNumber }
+      const fingerprint = JSON.stringify(body)
+      if (attempt.current?.fingerprint !== fingerprint) {
+        attempt.current = { fingerprint, key: crypto.randomUUID() }
+      }
       const transfer = await api('/transactions', { method: 'POST', body, token, key: attempt.current.key })
       attempt.current = null
+      setPreview(null)
       setMessage({ text: 'Przelew nr ' + transfer.id + ' został zapisany.' })
       setRecipient('')
       setAmount('')
       setRevision(value => value + 1)
     } catch (error) {
-      // If the result is uncertain, unchanged input reuses the same idempotency key.
+      if (error.message === 'The exchange rate changed; request a new quote') setPreview(null)
+      // On an uncertain result, unchanged input and quote keep the same idempotency key.
       fail(error)
     } finally {
       inFlight.current = false
@@ -120,27 +131,43 @@ export default function Dashboard({ session, onLogout }) {
       {message && <p className={message.error ? 'notice error' : 'notice'} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
       <div className="dashboard-grid">
         <section className="panel" aria-labelledby="accounts-title">
-          <div className="section-title"><h2 id="accounts-title">Moje konta</h2>
-            <button type="button" className="secondary" onClick={createAccount} disabled={creating}>Utwórz konto</button></div>
+          <div className="section-title"><h2 id="accounts-title">Moje konta</h2></div>
+          <div className="account-actions">
+            <label>Waluta nowego konta<select value={newCurrency} disabled={creating}
+                onChange={event => setNewCurrency(event.target.value)}>
+              {['PLN', 'EUR', 'USD'].map(code => <option key={code}>{code}</option>)}
+            </select></label>
+            <button type="button" className="secondary" onClick={createAccount} disabled={creating || sending}>Utwórz konto</button>
+          </div>
           {loading && accounts.length === 0 && <p className="muted" role="status">Ładowanie kont…</p>}
           {!loading && accounts.length === 0 && <p className="muted">Nie masz jeszcze konta. Utwórz je, aby rozpocząć.</p>}
           {selected && <div className="balance-card" aria-label="Saldo dostępne">
-            <p>Saldo dostępne</p><strong>{money(selected.balance)}</strong><span>{selected.accountNumber}</span>
+            <p>Saldo dostępne</p><strong>{money(selected.balance, selected.currency)}</strong><span>{selected.accountNumber}</span>
           </div>}
-          {accounts.length > 1 && <label>Wyświetlane konto<select value={account} onChange={event => setAccount(event.target.value)}>
-            {accounts.map(item => <option key={item.id} value={item.accountNumber}>{item.accountNumber}</option>)}
+          {accounts.length > 1 && <label>Wyświetlane konto<select value={account} disabled={sending} onChange={event => { setAccount(event.target.value); setPreview(null) }}>
+            {accounts.map(item => <option key={item.id} value={item.accountNumber}>{item.accountNumber} · {item.currency}</option>)}
           </select></label>}
         </section>
 
         <section className="panel" aria-labelledby="transfer-title">
-          <div className="section-title"><h2 id="transfer-title">Nowy przelew</h2><span className="badge">PLN</span></div>
+          <div className="section-title"><h2 id="transfer-title">Nowy przelew</h2><span className="badge">{selected?.currency ?? "—"}</span></div>
           <form onSubmit={sendTransfer}>
             <label>Konto nadawcy<input value={account} readOnly placeholder="Najpierw utwórz konto" /></label>
             <div className="form-grid">
-              <label>Konto odbiorcy<input value={recipient} onChange={event => setRecipient(event.target.value)} maxLength="255" required /></label>
-              <label>Kwota (PLN)<input value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" placeholder="0,00" required /></label>
+              <label>Konto odbiorcy<input value={recipient} readOnly={!!preview || sending} onChange={event => setRecipient(event.target.value)} maxLength="255" required /></label>
+              <label>Kwota ({selected?.currency ?? "PLN"})<input value={amount} readOnly={!!preview || sending} onChange={event => setAmount(event.target.value)} inputMode="decimal" placeholder="0,00" required /></label>
             </div>
-            <button type="submit" className="primary" disabled={!selected || sending}>{sending ? 'Wysyłanie…' : 'Wykonaj przelew'}</button>
+            {preview && <section className="quote-box" aria-label="Podgląd przelewu">
+              <p>Obciążenie <strong>{money(preview.amount, preview.sourceCurrency)}</strong></p>
+              <p>Uznanie <strong>{money(preview.targetAmount, preview.targetCurrency)}</strong></p>
+              {preview.rateTableNumber && <small>Kurs NBP: 1 {preview.sourceCurrency} ={' '}
+                {(String(preview.exchangeRate).includes('.') ? String(preview.exchangeRate).replace(/0+$/, '').replace(/\.$/, '') : String(preview.exchangeRate)).replace('.', ',')} {preview.targetCurrency}.
+                Tabela {preview.rateTableNumber} z {preview.rateDate}.</small>}
+            </section>}
+            <button type="submit" className="primary" disabled={!selected || sending || creating}>
+              {sending ? 'Proszę czekać…' : preview ? 'Wykonaj przelew' : 'Podgląd przelewu'}
+            </button>
+            {preview && <button type="button" className="secondary" disabled={sending} onClick={() => setPreview(null)}>Zmień dane</button>}
           </form>
         </section>
       </div>
@@ -150,7 +177,7 @@ export default function Dashboard({ session, onLogout }) {
         {history.length === 0 ? <p className="muted">Brak przelewów do wyświetlenia.</p> :
           <div className="table-scroll"><table><thead><tr><th>Numer</th><th>Nadawca</th><th>Odbiorca</th><th>Data</th><th>Kwota</th></tr></thead>
           <tbody>{history.map(row => <tr key={row.id}><td>#{row.id}</td><td>{row.senderAccountNumber}</td><td>{row.recipientAccountNumber}</td>
-            <td>{time(row.transactionDate)}</td><td>{money(row.amount)}</td></tr>)}</tbody></table></div>}
+            <td>{time(row.transactionDate)}</td><td>{money(row.amount, row.sourceCurrency)}{row.sourceCurrency !== row.targetCurrency && <> → {money(row.targetAmount, row.targetCurrency)}</>}</td></tr>)}</tbody></table></div>}
       </section>
 
       <section className="panel list-panel" aria-labelledby="ledger-title">
@@ -159,7 +186,7 @@ export default function Dashboard({ session, onLogout }) {
           <div className="table-scroll"><table><thead><tr><th>Operacja</th><th>Przelew</th><th>Data</th><th>Kwota</th></tr></thead>
           <tbody>{ledger.map(row => <tr key={row.id}><td><span className={'badge ' + (row.direction === 'DEBIT' ? 'debit' : '')}>
             {row.direction === 'DEBIT' ? 'Obciążenie' : 'Uznanie'}</span></td><td>#{row.transferId}</td>
-            <td>{time(row.transactionDate)}</td><td>{money(row.amount)}</td></tr>)}</tbody></table></div>}
+            <td>{time(row.transactionDate)}</td><td>{money(row.amount, row.currency)}</td></tr>)}</tbody></table></div>}
       </section>
     </main>
   </>

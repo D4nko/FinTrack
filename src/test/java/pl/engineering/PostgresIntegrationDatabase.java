@@ -25,6 +25,7 @@ final class PostgresIntegrationDatabase {
         registry.add("spring.datasource.url", () -> url);
         registry.add("spring.datasource.username", () -> "postgres");
         registry.add("spring.datasource.password", () -> "");
+        registry.add("fintrack.fx.refresh-enabled", () -> "false");
     }
 
     private static EmbeddedPostgres start() {

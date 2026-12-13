@@ -1,0 +1,247 @@
+{
+  "info": {
+    "name": "FinTrack – waluty i kurs NBP",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{senderToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8088"
+    },
+    {
+      "key": "demoPassword",
+      "value": "FinTrackDemo123!"
+    },
+    {
+      "key": "senderToken",
+      "value": ""
+    },
+    {
+      "key": "recipientToken",
+      "value": ""
+    },
+    {
+      "key": "tableNumber",
+      "value": ""
+    },
+    {
+      "key": "targetAmount",
+      "value": ""
+    },
+    {
+      "key": "transferId",
+      "value": ""
+    },
+    {
+      "key": "fxKey",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Login sender",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"sender@fintrack.test\",\"password\":\"{{demoPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"senderToken\", pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login recipient",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"recipient@fintrack.test\",\"password\":\"{{demoPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"recipientToken\", pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preview conversion",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/transactions/quote",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"senderAccountNumber\":\"DEMO-001\",\"recipientAccountNumber\":\"DEMO-EUR\",\"amount\":\"100.00\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const quote = pm.response.json();",
+              "pm.test(\"NBP quote PLN to EUR\", () => { pm.expect(quote.sourceCurrency).to.eql(\"PLN\"); pm.expect(quote.targetCurrency).to.eql(\"EUR\"); pm.expect(quote.rateDate).to.be.a(\"string\"); pm.expect(quote.targetAmount).to.be.above(0); });",
+              "pm.collectionVariables.set(\"tableNumber\", quote.rateTableNumber);",
+              "pm.collectionVariables.set(\"targetAmount\", String(quote.targetAmount));",
+              "pm.collectionVariables.set(\"fxKey\", \"fx-\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Book the quoted conversion",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/transactions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{fxKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"senderAccountNumber\":\"DEMO-001\",\"recipientAccountNumber\":\"DEMO-EUR\",\"amount\":\"100.00\",\"rateTableNumber\":\"{{tableNumber}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const tx = pm.response.json();",
+              "pm.test(\"Booked exactly the preview\", () => { pm.expect(tx.rateTableNumber).to.eql(pm.collectionVariables.get(\"tableNumber\")); pm.expect(String(tx.targetAmount)).to.eql(pm.collectionVariables.get(\"targetAmount\")); });",
+              "pm.collectionVariables.set(\"transferId\", String(tx.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retry conversion",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/transactions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{fxKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"senderAccountNumber\":\"DEMO-001\",\"recipientAccountNumber\":\"DEMO-EUR\",\"amount\":\"100.00\",\"rateTableNumber\":\"{{tableNumber}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Same transfer\", () => pm.expect(String(pm.response.json().id)).to.eql(pm.collectionVariables.get(\"transferId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read recipient ledger",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/accounts/DEMO-EUR/ledger",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{recipientToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const entries = pm.response.json().content.filter(row => String(row.transferId) === pm.collectionVariables.get(\"transferId\"));",
+              "pm.test(\"Exactly one original credit in EUR\", () => { pm.expect(entries).to.have.lengthOf(1); pm.expect(entries[0].currency).to.eql(\"EUR\"); pm.expect(entries[0].direction).to.eql(\"CREDIT\"); pm.expect(String(entries[0].amount)).to.eql(pm.collectionVariables.get(\"targetAmount\")); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

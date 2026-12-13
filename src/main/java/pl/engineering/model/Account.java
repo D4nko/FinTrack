@@ -25,6 +25,11 @@ public class Account {
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal balance;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false, length = 3)
+    @Setter(lombok.AccessLevel.NONE)
+    private AccountCurrency currency = AccountCurrency.PLN;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
@@ -45,6 +50,11 @@ public class Account {
 
 
     public Account(String accountNumber, BigDecimal balance, User user) {
+        this(accountNumber, balance, user, AccountCurrency.PLN);
+    }
+
+    public Account(String accountNumber, BigDecimal balance, User user, AccountCurrency currency) {
         this(accountNumber, balance, user, null, null);
+        this.currency = java.util.Objects.requireNonNull(currency);
     }
 }

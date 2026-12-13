@@ -4,9 +4,11 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import pl.engineering.dto.TransferQuote;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -25,6 +27,29 @@ public class Transaction implements Serializable {
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
+
+    @Column(nullable = false, precision = 19, scale = 2, updatable = false)
+    private BigDecimal targetAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 3, updatable = false)
+    private AccountCurrency sourceCurrency;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 3, updatable = false)
+    private AccountCurrency targetCurrency;
+
+    @Column(length = 32, updatable = false)
+    private String rateTableNumber;
+
+    @Column(updatable = false)
+    private LocalDate rateDate;
+
+    @Column(precision = 18, scale = 8, updatable = false)
+    private BigDecimal sourcePlnRate;
+
+    @Column(precision = 18, scale = 8, updatable = false)
+    private BigDecimal targetPlnRate;
     @Column(nullable = false)
     private LocalDateTime transactionDate;
 
@@ -46,13 +71,20 @@ public class Transaction implements Serializable {
     @OneToMany(mappedBy = "transfer", cascade = CascadeType.PERSIST)
     private List<LedgerEntry> ledgerEntries = new ArrayList<>();
 
-    public Transaction(BigDecimal amount, Account sender, Account recipient, User user) {
-        this.amount = amount;
+    public Transaction(TransferQuote quote, Account sender, Account recipient, User user) {
+        this.amount = quote.amount();
+        this.targetAmount = quote.targetAmount();
+        this.sourceCurrency = quote.sourceCurrency();
+        this.targetCurrency = quote.targetCurrency();
+        this.rateTableNumber = quote.rateTableNumber();
+        this.rateDate = quote.rateDate();
+        this.sourcePlnRate = quote.sourcePlnRate();
+        this.targetPlnRate = quote.targetPlnRate();
         this.sender = sender;
         this.recipient = recipient;
         this.user = user;
         this.transactionDate = LocalDateTime.now(ZoneOffset.UTC);
         ledgerEntries.add(new LedgerEntry(this, sender, LedgerEntry.Direction.DEBIT, amount));
-        ledgerEntries.add(new LedgerEntry(this, recipient, LedgerEntry.Direction.CREDIT, amount));
+        ledgerEntries.add(new LedgerEntry(this, recipient, LedgerEntry.Direction.CREDIT, targetAmount));
     }
 }
