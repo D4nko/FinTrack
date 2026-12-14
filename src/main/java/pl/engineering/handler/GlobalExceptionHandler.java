@@ -1,4 +1,4 @@
-package pl.engineering.controller;
+package pl.engineering.handler;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -13,7 +13,7 @@ import pl.engineering.exeptions.ExchangeRateChangedException;
 import pl.engineering.exeptions.ExchangeRateUnavailableException;
 
 @RestControllerAdvice
-public class ApiExceptionHandler {
+public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail invalidJson() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid JSON request");
