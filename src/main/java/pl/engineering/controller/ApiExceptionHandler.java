@@ -21,7 +21,9 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ExchangeRateUnavailableException.class)
     ProblemDetail noExchangeRate(ExchangeRateUnavailableException exception) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        problem.setProperty("code", "EXCHANGE_RATE_UNAVAILABLE");
+        return problem;
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

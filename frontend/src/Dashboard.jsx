@@ -119,7 +119,12 @@ export default function Dashboard({ session, onLogout, theme }) {
     } catch (error) {
       const rateChanged = error.status === 409
         && (error.code === 'EXCHANGE_RATE_CHANGED' || error.message === 'The exchange rate changed; request a new quote')
-      if (confirmationSent && rateChanged) {
+      const rateUnavailable = error.status === 503 && error.code === 'EXCHANGE_RATE_UNAVAILABLE'
+      if (rateUnavailable && !awaitingConfirmation) {
+        attempt.current = null
+        setPreview(null)
+        setMessage({ error: true, text: 'Brak aktualnego kursu NBP dla tej pary. Zmień dane lub spróbuj później. Przelew nie został zapisany.' })
+      } else if (confirmationSent && rateChanged) {
         attempt.current = null
         setAwaitingConfirmation(false)
         setPreview(null)

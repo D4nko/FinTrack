@@ -105,12 +105,19 @@ class FxTransferIntegrationTest {
 
     @Test
     void unavailableNbpRatesBlockFxButNotSameCurrencyTransfers() throws Exception {
-        jdbc.update("delete from nbp_rate_table");
-        rates.insert(new NbpRateTable(ORIGINAL, today().minusDays(8), new BigDecimal("4.30"), new BigDecimal("4.00"), null, null));
-        mvc.perform(post(QUOTE).header("Authorization", auth(SENDER)).contentType(MediaType.APPLICATION_JSON)
-                        .content(body("DEMO-001", "DEMO-EUR", "10", null)))
-                .andExpect(status().isServiceUnavailable());
+        var request = post(QUOTE).header("Authorization", auth(SENDER)).contentType(MediaType.APPLICATION_JSON)
+                .content(body("DEMO-001", "DEMO-EUR", "10", null));
+        mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.rateTableNumber").value(ORIGINAL));
+        jdbc.update("update nbp_rate_table set effective_date = ?", today().minusDays(8));
+        mvc.perform(request).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EXCHANGE_RATE_UNAVAILABLE"));
+        mvc.perform(post(TRANSFER).header("Authorization", auth(SENDER)).header("Idempotency-Key", "missing-rate")
+                        .contentType(MediaType.APPLICATION_JSON).content(body("DEMO-001", "DEMO-EUR", "10", ORIGINAL)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EXCHANGE_RATE_UNAVAILABLE"));
         expectBalances("1000", "0");
+        assertThat(jdbc.queryForObject("select count(*) from transfers", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from ledger_entry", Long.class)).isZero();
         mvc.perform(post(TRANSFER).header("Authorization", auth(SENDER)).contentType(MediaType.APPLICATION_JSON)
                         .content(body("DEMO-001", "DEMO-002", "10", null)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.targetAmount").value(10));

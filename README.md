@@ -89,6 +89,10 @@ z tym samym kluczem zwraca oryginalny przelew i kurs. Gdy przeglądarka
 nie może potwierdzić wyniku, użyj **Ponów ten sam przelew**. FinTrack w tej
 karcie zachowa dane dyspozycji i klucz. Po zamknięciu lub odświeżeniu
 karty najpierw sprawdź historię, zanim ponownie zlecisz operację.
+Kod `EXCHANGE_RATE_UNAVAILABLE` oznacza odmowę wyceny lub zapisu z powodu
+braku kursu. Jeśli wcześniej nie było niepotwierdzonego zapisu, formularz
+odblokuje pola i poprosi o nowy podgląd. Przelew w tej samej walucie
+nie wymaga kursu NBP.
 
 Backend pobiera kursy EUR, USD, GBP i CHF z jednej [tabeli A NBP](https://api.nbp.pl/),
 zapisuje tabelę w PostgreSQL i odświeża ją co godzinę. Nie odpytuje NBP
